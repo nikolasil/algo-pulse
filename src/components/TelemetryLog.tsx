@@ -23,7 +23,7 @@ interface TelemetryLogProps {
   maxItems?: number;
 }
 
-export function TelemetryLog({ history, maxItems = 10 }: TelemetryLogProps) {
+export function TelemetryLog({ history, maxItems = 12 }: TelemetryLogProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const displayHistory = isExpanded
     ? history.slice().reverse()

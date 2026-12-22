@@ -45,6 +45,22 @@ describe('Sorting page', () => {
     expect(b).toBeLessThan(c);
   });
 
+  it('resets the time when the data changes', async () => {
+    render(<SortingPage />);
+    setValues('[30, 10, 20]');
+    setSpeed(20);
+    click('Start');
+    await screen.findByText('SORTED', {}, LONG);
+    const time = () =>
+      screen.getAllByText('Time')[0].parentElement!.parentElement!;
+    expect(time()).not.toHaveTextContent('0.00s');
+
+    click(/^data/i);
+    click('Random');
+
+    expect(time()).toHaveTextContent('0.00s');
+  });
+
   it('restores the starting array on Stop and logs nothing', async () => {
     render(<SortingPage />);
     setValues('[30, 10, 20]');
@@ -189,7 +205,7 @@ describe('Pathfinding page', () => {
   it('reports a walled-off end as No path', async () => {
     render(<PathfindingPage />);
     click(/^data/i);
-    fireEvent.change(screen.getByLabelText('Data Size'), {
+    fireEvent.change(screen.getByLabelText('Grid width'), {
       target: { value: '5' },
     });
     expect(screen.getAllByRole('gridcell')).toHaveLength(3 * 5);

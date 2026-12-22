@@ -34,11 +34,14 @@ export default function TreeTraversalPage() {
   // Picks the default target; renewed together with the data
   const [targetPick, setTargetPick] = useState(Math.random);
   const [notice, setNotice] = useState('');
+  const [stopped, setStopped] = useState(false);
   const hasInitialized = useRef(false);
   /** The tree the current run started with, restored by Stop. */
   const runStartRef = useRef<number[]>([]);
   /** What to log when the current run finishes; null while only stepping. */
   const pendingLogRef = useRef<(() => void) | null>(null);
+  /** The run started by stepping that has not been finished yet. */
+  const steppedRunRef = useRef<unknown>(null);
 
   const stopwatch = useStopwatch();
   const { playTone, unlock, muted, toggleMute } = useAudio();
@@ -90,6 +93,7 @@ export default function TreeTraversalPage() {
     (values: number[]) => {
       stopSimulation();
       setNotice('');
+      setStopped(false);
       setArray(toPreorder(values));
     },
     [stopSimulation, setArray],
@@ -106,6 +110,7 @@ export default function TreeTraversalPage() {
   const selectOperation = (next: TreeOperation) => {
     stopSimulation();
     setNotice('');
+    setStopped(false);
     setOperation(next);
     newTarget();
   };
@@ -129,11 +134,13 @@ export default function TreeTraversalPage() {
       setTypedTarget(target);
     }
     setNotice('');
+    setStopped(false);
     runStartRef.current = [...array];
     return algoData.gen([...array], target);
   };
 
   const finishRun = () => {
+    steppedRunRef.current = null;
     stopwatch.pause();
     pendingLogRef.current?.();
     pendingLogRef.current = null;
@@ -177,12 +184,24 @@ export default function TreeTraversalPage() {
     pendingLogRef.current = null;
     stopwatch.reset();
     startStepByStep(run);
+    steppedRunRef.current = run;
     stepForward();
+  };
+
+  const handleStepForward = async () => {
+    const run = generatorRef.current;
+    await stepForward();
+    // Cleared by the hook when the run ends; Stop also clears the stepped run
+    if (run && !generatorRef.current && steppedRunRef.current === run) {
+      finishRun();
+    }
   };
 
   const handleStop = () => {
     stopwatch.pause();
     pendingLogRef.current = null;
+    steppedRunRef.current = null;
+    setStopped(true);
     stopSimulation();
     setArray(runStartRef.current);
   };
@@ -200,6 +219,13 @@ export default function TreeTraversalPage() {
       : '—';
   const output =
     typeof variables.output === 'string' ? variables.output : undefined;
+
+  const announcement =
+    status === 'done'
+      ? `Run complete. ${result}.`
+      : stopped
+        ? 'Run stopped.'
+        : '';
 
   const codeViewer = (
     <CodeViewer
@@ -235,6 +261,9 @@ export default function TreeTraversalPage() {
 
   const mainContent = (
     <div className="flex flex-col h-full overflow-hidden">
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
       <WorkspacePanels
         run={{
           active: hasGenerator,
@@ -276,6 +305,7 @@ export default function TreeTraversalPage() {
               onTargetChange={(val) => {
                 stopSimulation();
                 setNotice('');
+                setStopped(false);
                 setTypedTarget(val);
               }}
               size={array.length}
@@ -294,7 +324,7 @@ export default function TreeTraversalPage() {
                 generate(n);
               }}
               onStepBack={stepBackward}
-              onStepForward={stepForward}
+              onStepForward={handleStepForward}
               onShuffle={() => {
                 // The same values inserted in a random order give a new shape
                 const order = randomValues(99).filter((v) => v <= array.length);

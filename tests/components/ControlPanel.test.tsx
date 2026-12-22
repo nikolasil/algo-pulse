@@ -298,6 +298,43 @@ describe('ControlPanel', () => {
     expect(screen.getByRole('button', { name: /pause/i })).toBeDisabled();
   });
 
+  it('should take Space and Escape from a focused slider', () => {
+    const onTogglePause = vi.fn();
+    const onStop = vi.fn();
+    render(
+      <ControlPanel
+        {...mockProps}
+        onTogglePause={onTogglePause}
+        onStop={onStop}
+      />,
+    );
+    const slider = screen.getByRole('slider', { name: /delay/i });
+
+    fireEvent.keyDown(slider, { key: ' ' });
+    fireEvent.keyDown(slider, { key: 'Escape' });
+
+    expect(onTogglePause).toHaveBeenCalledTimes(1);
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('should take custom size wording and hide Shuffle without a handler', async () => {
+    const user = userEvent.setup();
+    render(
+      <ControlPanel
+        {...mockProps}
+        hasGenerator={false}
+        onShuffle={undefined}
+        itemUnit="nodes"
+        sizeLabel="Tree Size"
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: /^data/i }));
+
+    expect(screen.getByText('50 nodes')).toBeInTheDocument();
+    expect(screen.getByLabelText('Tree Size')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /shuffle/i })).toBeNull();
+  });
+
   it('should handle keyboard shortcuts but leave inputs alone', () => {
     const onStepForward = vi.fn();
     const onStop = vi.fn();

@@ -6,7 +6,7 @@
 
 ## ⚡ Core Features
 
-* **📊 Multi-Module Visualizers**: Sorting, searching and pathfinding (full list below).
+* **📊 Multi-Module Visualizers**: Sorting, searching, pathfinding and binary search trees (full list below).
 * **💻 Live Code Trace**: Execution flow visualized through React Syntax Highlighter, synchronized with the current step of the algorithm.
 * **⏱️ Benchmark Mode**: Compare the run time of different algorithms on identical datasets.
 * **📜 Telemetry History**: A results panel listing the runs from the current session.
@@ -19,8 +19,9 @@
 | Sorting (11) | Bubble, Quick, Merge, Selection, Insertion, Heap, Shell, Cocktail Shaker, Gnome, Comb, Counting |
 | Searching (5) | Linear, Binary, Jump, Interpolation, Exponential |
 | Pathfinding (5) | Dijkstra, A\*, Greedy Best-First, BFS, DFS |
+| Binary search tree (6) | Insert, Delete, Search, In-order, Pre-order, Post-order |
 
-A\* and Greedy Best-First let you choose a Manhattan or Euclidean heuristic. Tree, graph and linked-list modules are planned.
+A\* and Greedy Best-First let you choose a Manhattan or Euclidean heuristic. Graph and linked-list modules are planned.
 
 ## ⌨️ Keyboard Shortcuts
 
@@ -41,6 +42,7 @@ npm run dev      # http://localhost:3000
 | `npm run build` | Production build |
 | `npm run start` | Serve the production build |
 | `npm run lint` | ESLint |
+| `npm run typecheck` | TypeScript, no emit |
 | `npm test` | Vitest in watch mode (`npm test -- --run` for a single pass) |
 | `npm test -- <path>` | Run one test file |
 
@@ -72,4 +74,5 @@ export async function* bubbleSort({ array }: SortInput): AsyncGenerator<SortStep
 * `src/app/`: pages, layouts and metadata
 * `src/components/`: UI components and visualizers
 * `src/hooks/`: playback, audio and page logic (`algorithms/` holds the generators)
+* `src/structures/`: binary search tree generators
 * `tests/`: Vitest suites

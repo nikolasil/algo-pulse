@@ -94,12 +94,38 @@ describe('Trees page', () => {
     expect(screen.queryByText('INSERTED')).not.toBeInTheDocument();
   });
 
+  it('picks a new target after a run finished by stepping', async () => {
+    render(<TreeTraversalPage />);
+    setTree('[5]');
+    setTarget(8);
+    click('Step');
+    for (let i = 0; i < 10; i++) {
+      await flush();
+      const next = screen.getByRole('button', { name: 'Next step' });
+      if (!next.hasAttribute('disabled')) fireEvent.click(next);
+    }
+    expect(tree()).toHaveAccessibleName(/Preorder: 5, 8/);
+    expect(screen.getByText(/Run complete. inserted 8/)).toBeInTheDocument();
+    // The browser blurs the input when a button is clicked
+    fireEvent.blur(screen.getByLabelText('Target:'));
+    expect(screen.getByLabelText('Target:')).not.toHaveValue(8);
+  });
+
+  it('announces a stopped run', async () => {
+    render(<TreeTraversalPage />);
+    setTree('[5]');
+    click('Step');
+    await flush();
+    click('Stop');
+    expect(screen.getByText('Run stopped.')).toHaveAttribute('role', 'status');
+  });
+
   it('refuses to grow past 31 nodes', () => {
     render(<TreeTraversalPage />);
     setTree(JSON.stringify(Array.from({ length: 40 }, (_, i) => i)));
     expect(screen.getAllByTestId('tree-node')).toHaveLength(31);
     setTarget(500);
     click('Start');
-    expect(screen.getByRole('status')).toHaveTextContent('tree is full');
+    expect(screen.getByText(/tree is full/)).toBeInTheDocument();
   });
 });

@@ -253,7 +253,11 @@ export const GridVisualizer = ({
         ? 'wall'
         : 'mud'
       : getPaint(cell);
-    element.focus({ preventScroll: true });
+    // Focus stays off the grid, so that Space starts the run instead of erasing
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    setActiveCell(cell);
     if (!isEndpoint(cell)) onPaintCell(cell.row, cell.col, paint);
     return { pointerId, paint, last: cell };
   };
@@ -308,6 +312,9 @@ export const GridVisualizer = ({
     const element = getCellElement(e.target as Element);
     if (!element) return;
     const { row, col } = parseCell(element);
+
+    // While locked, Space is left to the run shortcuts
+    if (e.key === ' ' && disabled && !e.repeat) return;
 
     if (e.key === ' ' || e.key === 'Enter') {
       e.preventDefault();

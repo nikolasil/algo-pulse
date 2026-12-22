@@ -394,6 +394,8 @@ export default function GridPage() {
           <ControlPanel
             size={dimensions.cols}
             maxSize={MAX_COLS}
+            itemUnit="columns"
+            sizeLabel="Grid width"
             sizeShower={true}
             speed={speed}
             isPaused={isBenchmarking ? comparisonPause.paused : isPaused}
@@ -408,7 +410,6 @@ export default function GridPage() {
             onExecute={handleExecute}
             onStop={handleStop}
             onTogglePause={handleTogglePause}
-            onShuffle={() => replaceGrid(createGrid(dimensions))}
             onStepBack={stepBackward}
             onStepForward={stepForward}
             onStartStepByStep={handleStepStart}

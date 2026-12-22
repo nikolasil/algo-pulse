@@ -19,7 +19,7 @@ export function NavHeader({ title, subtitle }: NavHeaderProps) {
           size={14}
           className="group-hover:-translate-x-1 transition-transform"
         />
-        <span className="font-medium uppercase tracking-wider">Return to Nexus</span>
+        <span className="font-medium uppercase tracking-wider">Back to home</span>
       </Link>
 
       <div className="flex items-center gap-3">

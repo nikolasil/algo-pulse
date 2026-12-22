@@ -32,6 +32,9 @@ interface ControlPanelProps {
   size: number;
   maxSize?: number;
   sizeShower: boolean;
+  /** What the size counts, shown next to the section title. */
+  itemUnit?: string;
+  sizeLabel?: string;
   speed: number;
   isPaused: boolean;
   isBenchmarking: boolean;
@@ -48,7 +51,8 @@ interface ControlPanelProps {
   onSizeChange: (size: number) => void;
   onStepBack: () => void;
   onStepForward: () => void;
-  onShuffle: () => void;
+  /** The Shuffle button is hidden without it. */
+  onShuffle?: () => void;
   onGenerate: () => void;
   onGeneratePattern: (
     pattern: 'nearly' | 'reversed' | 'sorted' | 'few-unique',
@@ -162,6 +166,8 @@ export const ControlPanel = ({
   onSpeedChange,
   onSizeChange,
   sizeShower,
+  itemUnit = 'items',
+  sizeLabel = 'Data Size',
   onStepBack,
   onStepForward,
   onShuffle,
@@ -231,7 +237,14 @@ export const ControlPanel = ({
       if (event.defaultPrevented || event.repeat) return;
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
         return;
-      if (target instanceof Element && target.closest(KEY_OWNERS)) return;
+      if (target instanceof Element && target.closest(KEY_OWNERS)) {
+        // A slider only needs the arrows, and a locked grid cannot be painted
+        const passesThrough =
+          (key === ' ' || key === 'Escape') &&
+          (target.matches('input[type="range"]') ||
+            (isLocked && target.closest('[role="grid"]') !== null));
+        if (!passesThrough) return;
+      }
       if (showBenchmarkMenu || document.querySelector(OVERLAYS)) return;
 
       let action: (() => void) | undefined;
@@ -325,7 +338,7 @@ export const ControlPanel = ({
               transition={{ duration: 0.2 }}
               className="overflow-hidden"
             >
-              <div className="p-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
+              <div className="p-4 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-4">
                 {/* Step Controls */}
                 <div className="flex items-center gap-2">
                   <button
@@ -377,7 +390,7 @@ export const ControlPanel = ({
                 )}
 
                 {/* Speed Control */}
-                <div className="flex-1 flex items-center gap-3 px-4 py-2 bg-surface-800/50 rounded-lg border border-surface-700/50">
+                <div className="flex-1 sm:min-w-56 flex items-center gap-3 px-4 py-2 bg-surface-800/50 rounded-lg border border-surface-700/50">
                   <span className="text-xs text-surface-400 uppercase tracking-wide">
                     Delay
                   </span>
@@ -391,7 +404,7 @@ export const ControlPanel = ({
                     value={speed}
                     disabled={isBenchmarking}
                     onChange={(e) => onSpeedChange(Number(e.target.value))}
-                    className="flex-1 accent-primary-500 h-1.5 cursor-pointer disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
+                    className="flex-1 min-w-0 accent-primary-500 h-1.5 cursor-pointer disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
                   />
                   <span className="text-xs font-mono text-amber-400 w-12 text-right">
                     {speed}ms
@@ -399,7 +412,10 @@ export const ControlPanel = ({
                 </div>
 
                 {/* Main Action Buttons */}
-                <div ref={actionsRef} className="flex items-center gap-2">
+                <div
+                  ref={actionsRef}
+                  className="order-first sm:order-none sm:ml-auto flex items-center gap-2"
+                >
                   {!hasGenerator && !isBenchmarking ? (
                     <>
                       <button
@@ -485,7 +501,7 @@ export const ControlPanel = ({
           id="data"
           icon={Grid3X3}
           title="Data"
-          badge={sizeShower ? `${size} items` : undefined}
+          badge={sizeShower ? `${size} ${itemUnit}` : undefined}
           isExpanded={expandedSections.has('data')}
           onToggle={toggleSection}
         />
@@ -507,7 +523,7 @@ export const ControlPanel = ({
                         htmlFor={`${id}-size`}
                         className="text-xs font-medium text-surface-400 uppercase tracking-wide"
                       >
-                        Data Size
+                        {sizeLabel}
                       </label>
                       <span className="text-sm font-mono text-primary-400">
                         {size}
@@ -573,15 +589,17 @@ export const ControlPanel = ({
 
                 {/* Data Generation Buttons */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    onClick={onShuffle}
-                    disabled={isLocked}
-                    className="flex items-center justify-center gap-2 py-2 rounded-lg bg-surface-800 hover:bg-surface-700 disabled:opacity-30 transition-colors touch-target focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
-                  >
-                    <Shuffle size={14} className="text-primary-400" />
-                    <span className="text-xs font-medium">Shuffle</span>
-                  </button>
+                  {onShuffle && (
+                    <button
+                      type="button"
+                      onClick={onShuffle}
+                      disabled={isLocked}
+                      className="flex items-center justify-center gap-2 py-2 rounded-lg bg-surface-800 hover:bg-surface-700 disabled:opacity-30 transition-colors touch-target focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
+                    >
+                      <Shuffle size={14} className="text-primary-400" />
+                      <span className="text-xs font-medium">Shuffle</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={onGenerate}

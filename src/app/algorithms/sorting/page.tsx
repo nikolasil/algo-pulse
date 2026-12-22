@@ -134,6 +134,12 @@ export default function SortingPage() {
     stepForward();
   };
 
+  /** New data, so the last run's time no longer applies. */
+  const replaceData = (change: () => void) => {
+    stopwatch.reset();
+    change();
+  };
+
   const handleStop = () => {
     stopwatch.pause();
     if (benchmark.end()) {
@@ -298,16 +304,19 @@ export default function SortingPage() {
               onSpeedChange={setSpeed}
               onSizeChange={(n) => {
                 setArraySize(n);
-                generateRandom(n);
+                replaceData(() => generateRandom(n));
               }}
               onStepBack={stepBackward}
               onStepForward={stepForward}
-              onShuffle={shuffleArray}
-              onGenerate={() => generateRandom(arraySize)}
-              onGeneratePattern={(p) => generatePattern(arraySize, p)}
+              onShuffle={() => replaceData(shuffleArray)}
+              onGenerate={() => replaceData(() => generateRandom(arraySize))}
+              onGeneratePattern={(p) =>
+                replaceData(() => generatePattern(arraySize, p))
+              }
               onManualUpdate={(input) => {
                 // ControlPanel has already validated the input
                 const values = JSON.parse(input) as number[];
+                stopwatch.reset();
                 stopSimulation();
                 setArray(values);
                 setArraySize(values.length);

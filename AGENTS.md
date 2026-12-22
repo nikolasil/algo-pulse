@@ -7,7 +7,10 @@ Algo Pulse is a diagnostic and visualization engine for pathfinding, sorting, se
 - **Start Development Server**: `npm run dev`
 - **Build for Production**: `npm run build`
 - **Lint Codebase**: `npm run lint`
+- **Type Check**: `npm run typecheck`
 - **Production Server**: `npm run start`
+- **Node**: 24.x (`engines` in `package.json`)
+- **CI**: `.github/workflows/ci.yml` runs lint, typecheck, tests, build and `npm audit` on pushes to `master` and on pull requests.
 
 ### Testing
 Vitest (jsdom + Testing Library) is configured in `vitest.config.ts`. Tests live in `tests/`, with shared setup in `tests/setup.ts`.
@@ -22,7 +25,8 @@ Vitest (jsdom + Testing Library) is configured in `vitest.config.ts`. Tests live
 - **State Management**: React Hooks (`useState`, `useReducer`, `useRef`, `useCallback`)
 - **Animations**: `framer-motion`
 - **Icons**: `lucide-react`
-- **Styling**: Tailwind CSS 4 (using standard slate/slate-950 theme)
+- **Styling**: Tailwind CSS 4 (palette tokens in `src/app/globals.css`)
+- **React Compiler**: enabled (`reactCompiler` in `next.config.ts`)
 - **Syntax Highlighting**: `react-syntax-highlighter`
 
 ### Component Guidelines
@@ -69,29 +73,30 @@ Algorithms must be implemented as **Async Generators** to support step-by-step v
 
 ### State Management & Hooks
 - **useAlgorithm Hook**: Central logic for running, pausing, and stepping through generators. Use its returned values (`array`, `grid`, `comparing`, `activeLine`, `variables`) in visualizer components.
-- **Memoization**: Wrap all functions returned from hooks or passed as props in `useCallback` to prevent unnecessary re-renders.
+- **Memoization**: The React Compiler memoizes components, so page-level handlers need no `useCallback`. Keep it for functions that hooks return and effects depend on.
 - **Refs**: Use `useRef` for values that need to be accessed inside asynchronous loops without triggering re-renders (like `isRunningRef`, `pauseRef`, `stopRef`).
 
 ### UI & Styling
-- **Theme**: Dark mode only, using `slate-950` as background and `slate-100` as primary text.
-- **Color Palette**:
-  - `blue-500`: Neutral/Comparing state.
-  - `emerald-500`: Success/Found/Sorted state.
-  - `red-500`: Error/Obstacle/Conflict state.
-  - `amber-500`: Pivot/Special attention state.
+- **Theme**: Dark mode only.
+- **Color Palette**: Use the tokens defined in `src/app/globals.css`:
+  - `surface-*`: Backgrounds, borders and text.
+  - `primary-*` (cyan): Accent, selection and focus.
+  - `success-*`: Found, sorted or successful state.
+  - `warning-*`: Pivot and special attention state.
+  - `error-*`: Errors and Stop.
 - **Animations**: Use `framer-motion` for all visual updates. Bars in `BarVizualizer` and nodes in `GridVisualizer` should use `layout` prop or `animate` prop for smooth transitions.
 - **Responsive Design**: Ensure components like `ControlPanel` and `Sidebar` are usable on different screen sizes.
 
 ### Error Handling
 - Use standard `try/catch` blocks for asynchronous operations.
 - Ensure algorithms check for `undefined` when accessing array indices or grid nodes.
-- Log significant errors to the console or the `TelemetryLog` component for diagnostic purposes.
+- Log significant errors to the console. `TelemetryLog` only lists the runs of the current session.
 - Gracefully handle algorithm interruptions (e.g., when the user clicks 'Reset' while an algorithm is running).
 
 ## 3. Directory Structure
 - `src/app/`: App router pages and layouts.
-- `src/components/`: Reusable UI components.
-- `src/hooks/`: Custom hooks and algorithm implementations.
+- `src/components/`: Reusable UI components. `WorkspacePanels` is the shared page layout for controls, tabs and visualization.
+- `src/hooks/`: Custom hooks and algorithm implementations. Comparison runs share `useBenchmarkToken` (`benchmark.ts`, cancellation) and `useBenchmarkPause`.
 - `src/structures/`: Logic for specific data structures. `treeAlgorithms.ts` holds the binary search tree generators; the page state is the tree's values in preorder, and `TreeStep` indices refer to that list.
 - `src/types/`: Global and shared type definitions.
 

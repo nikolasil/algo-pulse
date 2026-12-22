@@ -18,7 +18,7 @@ interface TreeVisualizerProps {
 interface PlacedNode {
   value: number;
   x: number;
-  y: number;
+  depth: number;
   parent: number | null;
 }
 
@@ -29,6 +29,8 @@ const PADDING = 30;
 // A tiny tree is shown in a box of at least this size, not blown up to fill it
 const MIN_WIDTH = 360;
 const MIN_HEIGHT = 260;
+// A tall tree gets a smaller vertical gap: height at most this share of width
+const MAX_HEIGHT_SHARE = 0.55;
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 6;
 
@@ -46,7 +48,7 @@ const layoutTree = (root: TreeNode | null) => {
     nodes.push({
       value: node.value,
       x: column++ * X_GAP,
-      y: depth * Y_GAP,
+      depth,
       parent,
     });
     place(node.right, depth + 1, node.value);
@@ -57,6 +59,24 @@ const layoutTree = (root: TreeNode | null) => {
 
 const clampZoom = (zoom: number) =>
   Math.min(Math.max(zoom, MIN_ZOOM), MAX_ZOOM);
+
+const clamp = (value: number, limit: number) =>
+  Math.min(Math.max(value, -limit), limit);
+
+/**
+ * True when `next` is another tree, not `previous` after one insert, delete or
+ * restore, which change at most one value.
+ */
+const isNewTree = (previous: number[], next: number[]) => {
+  const before = new Set(previous);
+  const after = new Set(next);
+  const changed =
+    previous.filter((v) => !after.has(v)).length +
+    next.filter((v) => !before.has(v)).length;
+  if (changed > 1) return true;
+  // The same values in another order: a shuffle
+  return changed === 0 && previous.some((v, i) => v !== next[i]);
+};
 
 const STYLES = {
   found: { circle: 'fill-success-500', text: 'fill-surface-950' },
@@ -83,24 +103,62 @@ export const TreeVisualizer = ({
   const svgRef = useRef<SVGSVGElement>(null);
   const dragRef = useRef<{ x: number; y: number } | null>(null);
 
-  const nodes = layoutTree(buildTree(values));
+  const [loaded, setLoaded] = useState(values);
+  const [focused, setFocused] = useState<number>();
+
+  const placed = layoutTree(buildTree(values));
+  const contentWidth = Math.max(0, ...placed.map((n) => n.x));
+  const maxDepth = Math.max(0, ...placed.map((n) => n.depth));
+  // x positions alone keep nodes apart, so the rows may move closer
+  const yGap = Math.min(
+    Y_GAP,
+    (Math.max(contentWidth, MIN_WIDTH - PADDING * 2) * MAX_HEIGHT_SHARE) /
+      Math.max(maxDepth, 1),
+  );
+  const nodes = placed.map((node) => ({ ...node, y: node.depth * yGap }));
   const byValue = new Map(nodes.map((node) => [node.value, node]));
   // A stable DOM order keeps the CSS transitions running when nodes move
   const sorted = [...nodes].sort((a, b) => a.value - b.value);
 
-  const contentWidth = Math.max(0, ...nodes.map((n) => n.x));
-  const contentHeight = Math.max(0, ...nodes.map((n) => n.y));
+  const contentHeight = maxDepth * yGap;
   const fitWidth = Math.max(contentWidth + PADDING * 2, MIN_WIDTH);
   const fitHeight = Math.max(contentHeight + PADDING * 2, MIN_HEIGHT);
   const width = fitWidth / zoom;
   const height = fitHeight / zoom;
+  /** Keeps the middle of the view over the tree. */
+  const clampPan = ({ x, y }: { x: number; y: number }) => ({
+    x: clamp(x, contentWidth / 2),
+    y: clamp(y, contentHeight / 2),
+  });
+  const view = clampPan(pan);
   const viewBox = [
-    contentWidth / 2 - width / 2 + pan.x,
-    contentHeight / 2 - height / 2 + pan.y,
+    contentWidth / 2 - width / 2 + view.x,
+    contentHeight / 2 - height / 2 + view.y,
     width,
     height,
   ].join(' ');
   const isZoomed = zoom > 1;
+
+  // State is adjusted during render when the data changes
+  if (loaded !== values) {
+    setLoaded(values);
+    if (isNewTree(loaded, values)) {
+      setZoom(1);
+      setPan({ x: 0, y: 0 });
+    }
+  }
+  // Follows the node being compared in a zoomed view
+  const focus = values[comparing[0]];
+  if (focused !== focus) {
+    setFocused(focus);
+    const node = focus === undefined ? undefined : byValue.get(focus);
+    if (node && isZoomed) {
+      setPan({
+        x: node.x - contentWidth / 2,
+        y: node.y - contentHeight / 2,
+      });
+    }
+  }
 
   /** Moves the view by a distance given in screen pixels. */
   const panBy = (dx: number, dy: number) => {
@@ -108,10 +166,10 @@ export const TreeVisualizer = ({
     if (!rect?.width || !rect.height) return;
     // Matches preserveAspectRatio "meet"
     const scale = Math.min(rect.width / width, rect.height / height);
-    setPan((prev) => ({
-      x: prev.x + dx / scale,
-      y: prev.y + dy / scale,
-    }));
+    setPan((prev) => {
+      const from = clampPan(prev);
+      return clampPan({ x: from.x + dx / scale, y: from.y + dy / scale });
+    });
   };
 
   // React's wheel listener is passive, so it cannot stop the page scrolling
@@ -132,6 +190,8 @@ export const TreeVisualizer = ({
   });
 
   const handlePointerDown = (e: PointerEvent<SVGSVGElement>) => {
+    // Unless zoomed in, a touch drag scrolls the page
+    if (e.pointerType === 'touch' && !isZoomed) return;
     dragRef.current = { x: e.clientX, y: e.clientY };
     e.currentTarget.setPointerCapture?.(e.pointerId);
   };
@@ -162,11 +222,11 @@ export const TreeVisualizer = ({
   const label = values.length
     ? `Binary search tree with ${values.length} ${
         values.length === 1 ? 'node' : 'nodes'
-      }, height ${contentHeight / Y_GAP + 1}. Preorder: ${values.join(', ')}`
+      }, height ${maxDepth + 1}. Preorder: ${values.join(', ')}`
     : 'Binary search tree, empty';
 
   const buttonClass =
-    'p-2 rounded text-surface-300 hover:bg-surface-700 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400';
+    'flex items-center justify-center min-h-11 min-w-11 lg:min-h-0 lg:min-w-0 p-2 rounded text-surface-300 hover:bg-surface-700 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400';
 
   return (
     <div

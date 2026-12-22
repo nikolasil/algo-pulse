@@ -26,7 +26,7 @@ export default function OpenGraphImage() {
         <span style={{ color: '#22d3ee', marginLeft: 28 }}>PULSE</span>
       </div>
       <div style={{ display: 'flex', fontSize: 34, color: '#94a3b8' }}>
-        Sorting, searching and pathfinding, step by step
+        Sorting, searching, pathfinding and search trees, step by step
       </div>
       <div
         style={{

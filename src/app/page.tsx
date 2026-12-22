@@ -201,6 +201,17 @@ export default function HomePage() {
                   ILIOPOULOS NIKOLAS
                 </Link>
               </div>
+              <div className="space-y-4">
+                <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest">
+                  Code
+                </p>
+                <a
+                  href="https://github.com/nikolasil/algo-pulse"
+                  className="text-sm font-bold text-white hover:text-cyan-400 transition-colors"
+                >
+                  Source on GitHub
+                </a>
+              </div>
             </div>
           </div>
         </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { Pause, Play, Square } from 'lucide-react';
 import {
@@ -15,7 +15,7 @@ interface WorkspacePanelsProps {
   code: ReactNode;
   stats: ReactNode;
   history: ReactNode;
-  /** Small screens: keeps Pause and Stop in reach on the other tabs. */
+  /** Small screens: keeps Pause and Stop in reach during a run. */
   run?: {
     active: boolean;
     isPaused: boolean;
@@ -36,6 +36,17 @@ const panelProps = (tab: MobileTabId) => ({
   'aria-labelledby': getMobileTabId(tab),
 });
 
+// Below the `lg` breakpoint; false where matchMedia is missing
+const COMPACT_QUERY = '(max-width: 63.999rem)';
+
+const subscribeToCompact = (onChange: () => void) => {
+  const query = window.matchMedia?.(COMPACT_QUERY);
+  query?.addEventListener('change', onChange);
+  return () => query?.removeEventListener('change', onChange);
+};
+const getCompact = () => window.matchMedia?.(COMPACT_QUERY).matches ?? false;
+const getServerCompact = () => false;
+
 export const WorkspacePanels = ({
   controls,
   code,
@@ -46,8 +57,15 @@ export const WorkspacePanels = ({
 }: WorkspacePanelsProps) => {
   const [activeTab, setActiveTab] = useState<MobileTabId>('controls');
   const panels = { code, stats, history };
-  // The controls tab has its own buttons
-  const showRunBar = run?.active === true && activeTab !== 'controls';
+  const isCompact = useSyncExternalStore(
+    subscribeToCompact,
+    getCompact,
+    getServerCompact,
+  );
+  // On small screens the controls are below the visualization, so the bar is
+  // needed on every tab. Large screens hide it with CSS.
+  const showRunBar =
+    run?.active === true && (isCompact || activeTab !== 'controls');
 
   return (
     <div
