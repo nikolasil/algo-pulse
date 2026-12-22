@@ -23,7 +23,7 @@ Vitest (jsdom + Testing Library) is configured in `vitest.config.ts`. Tests live
 ### Tech Stack
 - **Framework**: Next.js 16 (App Router)
 - **State Management**: React Hooks (`useState`, `useReducer`, `useRef`, `useCallback`)
-- **Animations**: `framer-motion`
+- **Animations**: CSS transitions; `framer-motion` for panels, dialogs and stat cards
 - **Icons**: `lucide-react`
 - **Styling**: Tailwind CSS 4 (palette tokens in `src/app/globals.css`)
 - **React Compiler**: enabled (`reactCompiler` in `next.config.ts`)
@@ -60,7 +60,7 @@ Algorithms must be implemented as **Async Generators** to support step-by-step v
     
     // 2. Main loop yielding at each critical step
     for (let i = 0; i < input.length; i++) {
-      yield { line: 2, comparing: [i], variables: { i } };
+      yield { line: 2, comparing: [i], action: 'compare', variables: { i } };
       // logic...
       if (condition) {
         yield { line: 3, array: [...newArray], variables: { i, swapped: true } };
@@ -68,13 +68,15 @@ Algorithms must be implemented as **Async Generators** to support step-by-step v
     }
   }
   ```
-- **Step Objects**: Should include `line` (matching trace code), `variables` (for the debugger view), and category-specific fields like `comparing`, `pivot`, or `grid`.
+- **Step Objects**: Should include `line` (matching trace code), `variables` (for the debugger view), and category-specific fields like `comparing`, `pivot`, or `cells` (the grid cells that changed).
+- **`action`**: `'compare' | 'move' | 'read'`, the one operation a step performs. It drives bar colors and captions; neither it nor `comparing` carries over to the next step.
+- **`work`**: What a comparison run ranks by. Sorting and searching count the steps with an `action` (`countWork` in `src/hooks/benchmark.ts`); pathfinding counts the cells visited.
 - **Trace Code**: Every algorithm should have a corresponding `export const [name]TraceCode = \`...\`` string that provides a simplified JavaScript implementation for the `CodeViewer` component.
 
 ### State Management & Hooks
-- **useAlgorithm Hook**: Central logic for running, pausing, and stepping through generators. Use its returned values (`array`, `grid`, `comparing`, `activeLine`, `variables`) in visualizer components.
+- **useAlgorithm Hook**: Central logic for running, pausing, and stepping through generators. Use its returned values (`array`, `grid`, `comparing`, `action`, `activeLine`, `variables`) in visualizer components.
 - **Memoization**: The React Compiler memoizes components, so page-level handlers need no `useCallback`. Keep it for functions that hooks return and effects depend on.
-- **Refs**: Use `useRef` for values that need to be accessed inside asynchronous loops without triggering re-renders (like `isRunningRef`, `pauseRef`, `stopRef`).
+- **Refs**: Use `useRef` for values that need to be accessed inside asynchronous loops without triggering re-renders (like `pauseRef`, `speedRef`, `sessionRef`).
 
 ### UI & Styling
 - **Theme**: Dark mode only.
@@ -84,7 +86,7 @@ Algorithms must be implemented as **Async Generators** to support step-by-step v
   - `success-*`: Found, sorted or successful state.
   - `warning-*`: Pivot and special attention state.
   - `error-*`: Errors and Stop.
-- **Animations**: Use `framer-motion` for all visual updates. Bars in `BarVizualizer` and nodes in `GridVisualizer` should use `layout` prop or `animate` prop for smooth transitions.
+- **Animations**: Bars in `BarVizualizer` and nodes in `TreeVisualizer` move with CSS transitions, and `GridVisualizer` cells are memoized, so that a step only re-renders what changed. Do not wrap them in `framer-motion`.
 - **Responsive Design**: Ensure components like `ControlPanel` and `Sidebar` are usable on different screen sizes.
 
 ### Error Handling

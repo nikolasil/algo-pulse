@@ -21,7 +21,8 @@ describe('VisualizerBar', () => {
   it.each([
     ['idle', 'bg-surface-500'],
     ['comparing', 'bg-error-500'],
-    ['swapping', 'bg-warning-400'],
+    ['swapping', 'bg-indigo-400'],
+    ['reading', 'bg-primary-500'],
     ['pivot', 'bg-warning-400'],
     ['found', 'bg-success-400'],
   ] as const)('applies the %s status style', (status, className) => {
@@ -95,6 +96,33 @@ describe('BarVisualizerContainer', () => {
     expect(screen.getByTestId('bar-legend')).toHaveTextContent(
       /^IdleComparing$/,
     );
+  });
+
+  it.each([
+    ['move', 'Moving', 'bg-indigo-400'],
+    ['read', 'Reading', 'bg-primary-500'],
+  ] as const)('words and colours a %s step', (action, word, colour) => {
+    render(
+      <BarVisualizerContainer data={[5, 9]} comparing={[0]} action={action} />,
+    );
+    expect(screen.getByRole('img')).toHaveAccessibleName(
+      new RegExp(`${word.toLowerCase()} index 0`),
+    );
+    expect(screen.getByTestId('bar-legend')).toHaveTextContent(word);
+    expect(screen.getAllByTestId('visualizer-bar')[0]).toHaveClass(colour);
+  });
+
+  it('takes its own pivot wording', () => {
+    render(
+      <BarVisualizerContainer data={[5, 9]} pivot={1} pivotLabel="Minimum" />,
+    );
+    expect(screen.getByRole('img')).toHaveAccessibleName(/minimum at index 1/);
+    expect(screen.getByTestId('bar-legend')).toHaveTextContent('Minimum');
+  });
+
+  it('drops the active range once sorted', () => {
+    render(<BarVisualizerContainer data={[2, 5]} range={[0, 1]} sorted />);
+    expect(screen.getByRole('img')).not.toHaveAccessibleName(/active range/);
   });
 
   it('shows the caption outside the chart without announcing it', () => {

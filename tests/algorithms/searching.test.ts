@@ -414,3 +414,38 @@ describe.each(searches)(
     );
   },
 );
+
+describe.each(searches)('$name search tags', ({ search, code }) => {
+  const lines = code.split('\n').map((line) => line.trim());
+
+  it('tags exactly the highlighting steps as comparisons', async () => {
+    for (const [, array] of searchInputs) {
+      for (const target of targetsFor(array)) {
+        for (const step of await run(search({ array, target }))) {
+          expect(Boolean(step.action)).toBe(Boolean(step.comparing?.length));
+          if (step.action) {
+            expect(step.action).toBe('compare');
+            expect(lines[step.line - 1]).toMatch(/if \(|while \(/);
+          }
+        }
+      }
+    }
+  });
+});
+
+describe('search comparison counts', () => {
+  const count = async (gen: AsyncGenerator<SearchStep>) =>
+    (await run(gen)).filter((step) => step.action).length;
+
+  it('counts the check that ends a loop', async () => {
+    const array = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    // Jumps: 3 < 5, then 6 is not. Scan: 4 < 5, then 5 is not. Then equality.
+    expect(await count(jumpSearch({ array, target: 5 }))).toBe(5);
+    // arr[0], then 2 <= 3, then 5 > 3; binary part: two probes
+    expect(
+      await count(exponentialSearch({ array: [1, 3, 5, 7], target: 3 })),
+    ).toBeGreaterThanOrEqual(3);
+    // An out-of-range target still costs one bounds check
+    expect(await count(interpolationSearch({ array, target: 99 }))).toBe(1);
+  });
+});

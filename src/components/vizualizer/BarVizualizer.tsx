@@ -3,11 +3,13 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useEffect, useRef } from 'react';
 import { Check } from 'lucide-react';
+import type { StepAction } from '@/hooks/algorithms/general';
 
 type VisualizerBarStatus =
   | 'idle'
   | 'comparing'
   | 'swapping'
+  | 'reading'
   | 'pivot'
   | 'found'
   | 'sorted';
@@ -36,7 +38,8 @@ export const VisualizerBar = ({
   const colors = {
     idle: 'bg-surface-500',
     comparing: 'bg-error-500 shadow-lg z-10',
-    swapping: 'bg-warning-400 shadow-lg z-10',
+    swapping: 'bg-indigo-400 shadow-lg z-10',
+    reading: 'bg-primary-500 shadow-lg z-10',
     pivot: 'bg-warning-400 shadow-lg z-10',
     found: 'bg-success-400 shadow-xl z-20',
     sorted: 'bg-success-400',
@@ -96,6 +99,12 @@ export const VisualizerBar = ({
       {status === 'comparing' && (
         <div className="absolute -top-3 left-1/2 -translate-x-1/2 w-0 h-0 border-l-4 border-l-transparent border-r-4 border-r-transparent border-b-8 border-b-error-500 z-40" />
       )}
+      {status === 'swapping' && (
+        <div className="absolute -top-3 left-1/2 -translate-x-1/2 w-2 h-2 bg-indigo-400 z-40" />
+      )}
+      {status === 'reading' && (
+        <div className="absolute -top-3 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full border-2 border-primary-500 z-40" />
+      )}
       {status === 'pivot' && (
         <div
           data-testid="bar-pivot-marker"
@@ -120,7 +129,17 @@ interface BarVisualizerContainerProps {
   sorted?: boolean;
   /** Text shown under the chart. Not a live region. */
   caption?: string;
+  /** What the step does with the `comparing` bars. Defaults to comparing. */
+  action?: StepAction;
+  /** Legend and label wording for the `pivot` bar. */
+  pivotLabel?: string;
 }
+
+const ACTIONS = {
+  compare: { status: 'comparing', verb: 'comparing' },
+  move: { status: 'swapping', verb: 'moving' },
+  read: { status: 'reading', verb: 'reading' },
+} as const;
 
 const LEGEND = [
   { status: 'idle', label: 'Idle', swatch: 'bg-surface-500 rounded-sm' },
@@ -128,6 +147,16 @@ const LEGEND = [
     status: 'comparing',
     label: 'Comparing',
     swatch: 'bg-error-500 [clip-path:polygon(50%_0,100%_100%,0_100%)]',
+  },
+  {
+    status: 'swapping',
+    label: 'Moving',
+    swatch: 'bg-indigo-400 scale-75',
+  },
+  {
+    status: 'reading',
+    label: 'Reading',
+    swatch: 'border-2 border-primary-500 rounded-full',
   },
   { status: 'pivot', label: 'Pivot', swatch: 'bg-warning-400 rotate-45 scale-75' },
   { status: 'found', label: 'Found', swatch: 'bg-success-400 rounded-full' },
@@ -141,6 +170,8 @@ const getSummary = (
   pivot: number | null,
   range: [number, number] | null,
   sorted: boolean,
+  verb: string,
+  pivotLabel: string,
 ) => {
   if (data.length === 0) return 'Bar chart with no values';
 
@@ -156,9 +187,9 @@ const getSummary = (
   if (sorted) parts.push('sorted');
   if (describe(found)) parts.push(`found at ${describe(found)}`);
   if (pivot !== null && describe([pivot]))
-    parts.push(`pivot at ${describe([pivot])}`);
-  if (describe(comparing)) parts.push(`comparing ${describe(comparing)}`);
-  if (range) parts.push(`active range index ${range[0]} to ${range[1]}`);
+    parts.push(`${pivotLabel.toLowerCase()} at ${describe([pivot])}`);
+  if (describe(comparing)) parts.push(`${verb} ${describe(comparing)}`);
+  if (range && !sorted) parts.push(`active range index ${range[0]} to ${range[1]}`);
 
   return parts.join(', ');
 };
@@ -172,6 +203,8 @@ export function BarVisualizerContainer({
   className = '',
   sorted = false,
   caption,
+  action = 'compare',
+  pivotLabel = 'Pivot',
 }: BarVisualizerContainerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(0);
@@ -207,7 +240,7 @@ export function BarVisualizerContainer({
         : pivot === idx
           ? 'pivot'
           : comparing.includes(idx)
-            ? 'comparing'
+            ? ACTIONS[action].status
             : 'idle';
     const isOutOfRange =
       range !== null && (idx < range[0] || idx > range[1]);
@@ -224,7 +257,16 @@ export function BarVisualizerContainer({
       <div
         ref={containerRef}
         role="img"
-        aria-label={getSummary(data, comparing, found, pivot, range, sorted)}
+        aria-label={getSummary(
+          data,
+          comparing,
+          found,
+          pivot,
+          range,
+          sorted,
+          ACTIONS[action].verb,
+          pivotLabel,
+        )}
         className={`
           relative w-full min-w-0 h-52 sm:h-60 lg:h-96
           bg-surface-900/30 rounded-xl border border-surface-800
@@ -283,7 +325,7 @@ export function BarVisualizerContainer({
             className="flex items-center gap-1.5 text-[10px] text-surface-400"
           >
             <span className={`h-2.5 w-2.5 ${item.swatch}`} />
-            {item.label}
+            {item.status === 'pivot' ? pivotLabel : item.label}
           </span>
         ))}
       </div>

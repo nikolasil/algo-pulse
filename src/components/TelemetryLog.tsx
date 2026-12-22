@@ -10,6 +10,8 @@ export interface LogItem {
   algorithm: string;
   size: number;
   pathLength?: number;
+  /** Path cost, only when a path was found. */
+  cost?: number;
   time: number;
   success?: boolean;
   /** Badge text, instead of the one derived from the other fields. */
@@ -52,18 +54,7 @@ export function TelemetryLog({ history, maxItems = 12 }: TelemetryLogProps) {
         </span>
       );
     }
-    if (isGrid(item)) {
-      return item.success ? (
-        <span className="text-[9px] px-1.5 py-0.5 rounded bg-success-500/10 text-success-400 border border-success-500/20">
-          FOUND
-        </span>
-      ) : (
-        <span className="text-[9px] px-1.5 py-0.5 rounded bg-error-500/10 text-error-400 border border-error-500/20">
-          MISS
-        </span>
-      );
-    }
-    if (isSearch(item)) {
+    if (isGrid(item) || isSearch(item)) {
       return item.success ? (
         <span className="text-[9px] px-1.5 py-0.5 rounded bg-success-500/10 text-success-400 border border-success-500/20">
           FOUND
@@ -130,7 +121,7 @@ export function TelemetryLog({ history, maxItems = 12 }: TelemetryLogProps) {
                       </span>
                       {getStatusBadge(item)}
                     </div>
-                    <div className="flex items-center gap-3 mt-1 text-[10px] text-surface-400">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-[10px] text-surface-400">
                       <span className="flex items-center gap-1">
                         <Clock size={10} />
                         {formatMs(item.time)}ms
@@ -145,6 +136,7 @@ export function TelemetryLog({ history, maxItems = 12 }: TelemetryLogProps) {
                       {isGrid(item) && item.pathLength !== undefined && (
                         <span className="text-warning-400">
                           Path: {item.pathLength}
+                          {item.cost !== undefined && ` · Cost: ${item.cost}`}
                         </span>
                       )}
                     </div>

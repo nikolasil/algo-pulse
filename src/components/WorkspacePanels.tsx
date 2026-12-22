@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
-import { Pause, Play, Square } from 'lucide-react';
+import { Pause, Play, SkipBack, SkipForward, Square } from 'lucide-react';
 import {
   getMobilePanelId,
   getMobileTabId,
@@ -22,6 +22,10 @@ interface WorkspacePanelsProps {
     canPause: boolean;
     onTogglePause: () => void;
     onStop: () => void;
+    /** Shows the step buttons. */
+    canStep?: boolean;
+    onStepBack?: () => void;
+    onStepForward?: () => void;
   };
   /** The visualization: above the tabs on small screens, else below. */
   children: ReactNode;
@@ -29,6 +33,9 @@ interface WorkspacePanelsProps {
 
 const RUN_BUTTON =
   'flex flex-1 items-center justify-center gap-2 rounded-lg text-sm font-bold uppercase touch-target disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400';
+
+const STEP_BUTTON =
+  'flex items-center justify-center rounded-lg bg-surface-800 border border-surface-700 text-surface-200 touch-target focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400';
 
 const panelProps = (tab: MobileTabId) => ({
   role: 'tabpanel',
@@ -87,8 +94,29 @@ export const WorkspacePanels = ({
       <div className="order-first lg:order-none p-4 lg:p-6">{children}</div>
       {showRunBar && (
         <div className="fixed inset-x-0 bottom-0 z-30 flex gap-2 p-3 bg-surface-900 border-t border-surface-800 lg:hidden">
+          {run.canStep && (
+            <>
+              <button
+                type="button"
+                onClick={run.onStepBack}
+                className={STEP_BUTTON}
+                aria-label="Previous step"
+              >
+                <SkipBack size={16} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={run.onStepForward}
+                className={STEP_BUTTON}
+                aria-label="Next step"
+              >
+                <SkipForward size={16} aria-hidden="true" />
+              </button>
+            </>
+          )}
           <button
             type="button"
+            data-run-pause
             onClick={run.onTogglePause}
             disabled={!run.canPause}
             className={`${RUN_BUTTON} ${run.isPaused ? 'bg-amber-500 text-surface-950' : 'bg-surface-700 text-surface-200'}`}

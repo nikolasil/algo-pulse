@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { searchAlgorithms } from '@/hooks/algorithms/searchingAlgorithms';
 import type { SearchAlgorithmType } from '@/hooks/algorithms/searchingAlgorithms';
+import { ACTION_VERBS } from '@/app/algorithms/actionVerbs';
 import { BenchmarkModal } from '@/components/BenchmarkModal';
 import type { RawBenchmarkData } from '@/components/BenchmarkModal';
 import { CodeViewer } from '@/components/CodeViewer';
@@ -15,7 +16,12 @@ import { StatCard, StatDashboard } from '@/components/StatCard';
 import { TelemetryLog } from '@/components/TelemetryLog';
 import { BarVisualizerContainer } from '@/components/vizualizer/BarVizualizer';
 import { WorkspacePanels } from '@/components/WorkspacePanels';
-import { timeRun, useBenchmarkToken, wait } from '@/hooks/benchmark';
+import {
+  countWork,
+  timeRun,
+  useBenchmarkToken,
+  wait,
+} from '@/hooks/benchmark';
 import { useAlgorithm } from '@/hooks/useAlgorithm';
 import { useBenchmarkPause } from '@/hooks/useBenchmarkPause';
 import { useAudio } from '@/hooks/useAudio';
@@ -58,6 +64,7 @@ export default function SearchingPage() {
     setSpeed,
     speed,
     comparing,
+    action,
     found,
     range,
     status,
@@ -209,6 +216,7 @@ export default function SearchingPage() {
         },
       );
       if (time === null) return;
+      const work = await countWork(create);
 
       await comparisonPause.waitWhilePaused(() => token.cancelled);
       if (token.cancelled) return;
@@ -218,6 +226,7 @@ export default function SearchingPage() {
       results.push({
         name: algo,
         time,
+        work,
         complexity: complexity.average,
         success,
         size: sorted.length,
@@ -256,7 +265,9 @@ export default function SearchingPage() {
     [activeLine - 1]?.trim();
   const compared = (comparing ?? []).map((i) => data[i]).join(' and ');
   const caption = [
-    compared && `Comparing ${compared} with target ${target}`,
+    action &&
+      compared &&
+      `${ACTION_VERBS[action]} ${compared}${action === 'compare' ? ` with target ${target}` : ''}`,
     traceLine,
   ]
     .filter(Boolean)
@@ -388,6 +399,9 @@ export default function SearchingPage() {
           canPause,
           onTogglePause: handleTogglePause,
           onStop: handleStop,
+          canStep: hasGenerator && isPaused && !isBenchmarking,
+          onStepBack: stepBackward,
+          onStepForward: stepForward,
         }}
       >
         {needsSorted && (
@@ -399,6 +413,7 @@ export default function SearchingPage() {
         <BarVisualizerContainer
           data={data}
           comparing={comparing}
+          action={action}
           found={found !== null ? [found] : []}
           range={range}
           caption={caption || '\u00a0'}

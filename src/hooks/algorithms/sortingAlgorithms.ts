@@ -1,4 +1,4 @@
-import { Complexity } from './general';
+import type { Complexity, StepAction } from './general';
 
 export const sortingAlgorithms: SortingAlgorithmType[] = [
   'Bubble',
@@ -73,6 +73,7 @@ export interface SortInput {
 export interface SortStep {
   line?: number;
   comparing?: number[];
+  action?: StepAction;
   array?: number[];
   pivot?: number;
   range?: [number, number];
@@ -104,6 +105,7 @@ export async function* bubbleSort(input: SortInput): AsyncGenerator<SortStep> {
       yield {
         line: 6,
         comparing: [j, j + 1],
+        action: 'compare',
         variables: { i, j, n, swapped },
       };
       if (array[j] > array[j + 1]) {
@@ -113,6 +115,7 @@ export async function* bubbleSort(input: SortInput): AsyncGenerator<SortStep> {
           line: 7,
           array: [...array],
           comparing: [j, j + 1],
+          action: 'move',
           variables: { i, j, n, swapped },
         };
       }
@@ -140,10 +143,17 @@ export const quickSortTraceCode = `function quickSort(arr, start, end) {
 
 export async function* quickSort(
   input: SortInput,
-  start: number = 0,
-  end: number = input.array.length - 1,
 ): AsyncGenerator<SortStep> {
-  const array = input.array;
+  yield* quickSortSteps(input.array, 0, input.array.length - 1);
+}
+
+// The recursive sorts are sync generators behind one async one: nested async
+// generators would add an await per level to every step, which gets timed.
+function* quickSortSteps(
+  array: number[],
+  start: number,
+  end: number,
+): Generator<SortStep> {
   yield {
     line: 2,
     range: start <= end ? [start, end] : undefined,
@@ -159,15 +169,19 @@ export async function* quickSort(
     yield {
       line: 6,
       comparing: [i, end],
+      action: 'compare',
       pivot: end,
       variables: { start, end, pivotIndex, pivotValue, i },
     };
     if (array[i] < pivotValue) {
       [array[i], array[pivotIndex]] = [array[pivotIndex], array[i]];
+      // Swapping a value with itself moves nothing
+      const moved = i !== pivotIndex;
       yield {
         line: 7,
         array: [...array],
-        comparing: [i, pivotIndex],
+        comparing: moved ? [i, pivotIndex] : undefined,
+        action: moved ? 'move' : undefined,
         variables: { start, end, pivotIndex, pivotValue, i },
       };
       pivotIndex++;
@@ -178,21 +192,28 @@ export async function* quickSort(
   yield {
     line: 11,
     array: [...array],
+    comparing: pivotIndex !== end ? [pivotIndex, end] : undefined,
+    action: pivotIndex !== end ? 'move' : undefined,
     pivot: pivotIndex,
     variables: { start, end, pivotIndex, pivotValue },
   };
 
   yield {
     line: 12,
+    // The recursion left its own range behind
+    range: [start, end],
+    pivot: pivotIndex,
     variables: { start, end, pivotIndex, newEnd: pivotIndex - 1 },
   };
-  yield* quickSort(input, start, pivotIndex - 1);
+  yield* quickSortSteps(array, start, pivotIndex - 1);
 
   yield {
     line: 13,
+    range: [start, end],
+    pivot: pivotIndex,
     variables: { start, end, pivotIndex, newStart: pivotIndex + 1 },
   };
-  yield* quickSort(input, pivotIndex + 1, end);
+  yield* quickSortSteps(array, pivotIndex + 1, end);
 }
 
 // --- MERGE SORT ---
@@ -218,10 +239,15 @@ function merge(arr, start, mid, end) {
 
 export async function* mergeSort(
   input: SortInput,
-  start: number = 0,
-  end: number = input.array.length - 1,
 ): AsyncGenerator<SortStep> {
-  const array = input.array;
+  yield* mergeSortSteps(input.array, 0, input.array.length - 1);
+}
+
+function* mergeSortSteps(
+  array: number[],
+  start: number,
+  end: number,
+): Generator<SortStep> {
   yield {
     line: 2,
     range: start <= end ? [start, end] : undefined,
@@ -232,25 +258,25 @@ export async function* mergeSort(
   const mid = Math.floor((start + end) / 2);
   yield { line: 3, variables: { start, end, mid } };
 
-  yield { line: 4, variables: { start, end, mid } };
-  yield* mergeSort(input, start, mid);
+  yield { line: 4, range: [start, end], variables: { start, end, mid } };
+  yield* mergeSortSteps(array, start, mid);
 
-  yield { line: 5, variables: { start, end, mid } };
-  yield* mergeSort(input, mid + 1, end);
+  yield { line: 5, range: [start, end], variables: { start, end, mid } };
+  yield* mergeSortSteps(array, mid + 1, end);
 
-  yield { line: 6, variables: { start, end, mid } };
+  yield { line: 6, range: [start, end], variables: { start, end, mid } };
   yield* merge(array, start, mid, end);
 }
 
 // The slots between k and the right cursor are stale copies, so the unmerged
 // left values are kept there. The bars stay a permutation of the input, and
 // k / mid + 1 + j are exactly the two values being compared.
-async function* merge(
+function* merge(
   arr: number[],
   start: number,
   mid: number,
   end: number,
-): AsyncGenerator<SortStep> {
+): Generator<SortStep> {
   const left = arr.slice(start, mid + 1);
   const right = arr.slice(mid + 1, end + 1);
   let i = 0,
@@ -261,6 +287,7 @@ async function* merge(
     yield {
       line: 14,
       comparing: [k, mid + 1 + j],
+      action: 'compare',
       variables: { i, j, k, leftVal: left[i], rightVal: right[j] },
     };
     if (left[i] <= right[j]) {
@@ -269,6 +296,7 @@ async function* merge(
         line: 14,
         array: [...arr],
         comparing: [k],
+        action: 'move',
         variables: { i, j, k, leftVal: left[i - 1] },
       };
     } else {
@@ -278,6 +306,7 @@ async function* merge(
         line: 15,
         array: [...arr],
         comparing: [k],
+        action: 'move',
         variables: { i, j, k, rightVal: right[j - 1] },
       };
     }
@@ -290,6 +319,7 @@ async function* merge(
       line: 17,
       array: [...arr],
       comparing: [k],
+      action: 'move',
       variables: { i, j, k },
     };
     k++;
@@ -301,6 +331,7 @@ async function* merge(
       line: 18,
       array: [...arr],
       comparing: [k],
+      action: 'move',
       variables: { i, j, k },
     };
     k++;
@@ -335,6 +366,7 @@ export async function* selectionSort(
       yield {
         line: 6,
         comparing: [j, minIdx],
+        action: 'compare',
         pivot: i,
         variables: { i, j, minIdx },
       };
@@ -343,7 +375,6 @@ export async function* selectionSort(
         minIdx = j;
         yield {
           line: 7,
-          comparing: [j],
           pivot: i,
           variables: { i, j, minIdx },
         };
@@ -351,12 +382,13 @@ export async function* selectionSort(
     }
 
     if (minIdx !== i) {
-      yield { line: 10, comparing: [i, minIdx], variables: { i, minIdx } };
+      yield { line: 10, variables: { i, minIdx } };
       [array[i], array[minIdx]] = [array[minIdx], array[i]];
       yield {
         line: 10,
         array: [...array],
         comparing: [i, minIdx],
+        action: 'move',
         variables: { i, minIdx },
       };
     }
@@ -389,23 +421,29 @@ export async function* insertionSort(
     yield {
       line: 4,
       comparing: [i],
+      action: 'read',
       pivot: i,
       variables: { i, j, key },
     };
 
+    // The key is kept in the hole at j + 1, so the bars stay a permutation
     while (j >= 0) {
       yield {
         line: 6,
-        comparing: [j],
-        pivot: i,
+        comparing: [j, j + 1],
+        action: 'compare',
+        pivot: j + 1,
         variables: { i, j, key },
       };
       if (array[j] > key) {
         array[j + 1] = array[j];
+        array[j] = key;
         yield {
           line: 7,
           array: [...array],
           comparing: [j, j + 1],
+          action: 'move',
+          pivot: j,
           variables: { i, j, key },
         };
         j--;
@@ -413,10 +451,12 @@ export async function* insertionSort(
         break;
       }
     }
-    array[j + 1] = key;
+    const moved = j + 1 !== i;
     yield {
       line: 10,
       array: [...array],
+      comparing: moved ? [j + 1] : undefined,
+      action: moved ? 'move' : undefined,
       pivot: j + 1,
       variables: { i, j: j + 1, key },
     };
@@ -447,7 +487,10 @@ function heapify(arr, n, i) {
 }`;
 
 export async function* heapSort(input: SortInput): AsyncGenerator<SortStep> {
-  const array = input.array;
+  yield* heapSortSteps(input.array);
+}
+
+function* heapSortSteps(array: number[]): Generator<SortStep> {
   const n = array.length;
 
   yield { line: 3, variables: { n } };
@@ -457,12 +500,13 @@ export async function* heapSort(input: SortInput): AsyncGenerator<SortStep> {
 
   yield { line: 6, variables: { n } };
   for (let i = n - 1; i > 0; i--) {
-    yield { line: 7, comparing: [0, i], variables: { i, n } };
+    yield { line: 7, variables: { i, n } };
     [array[0], array[i]] = [array[i], array[0]];
     yield {
       line: 7,
       array: [...array],
       comparing: [0, i],
+      action: 'move',
       variables: { i, n },
     };
 
@@ -471,11 +515,11 @@ export async function* heapSort(input: SortInput): AsyncGenerator<SortStep> {
   }
 }
 
-async function* heapify(
+function* heapify(
   arr: number[],
   n: number,
   i: number,
-): AsyncGenerator<SortStep> {
+): Generator<SortStep> {
   let largest = i;
   const left = 2 * i + 1;
   const right = 2 * i + 2;
@@ -488,6 +532,7 @@ async function* heapify(
     yield {
       line: 15,
       comparing: [left, largest],
+      action: 'compare',
       variables: { i, n, largest, left },
     };
     if (arr[left] > arr[largest]) {
@@ -499,6 +544,7 @@ async function* heapify(
     yield {
       line: 16,
       comparing: [right, largest],
+      action: 'compare',
       variables: { i, n, largest, right },
     };
     if (arr[right] > arr[largest]) {
@@ -513,6 +559,7 @@ async function* heapify(
       line: 18,
       array: [...arr],
       comparing: [i, largest],
+      action: 'move',
       variables: { i, n, largest },
     };
 
@@ -546,6 +593,7 @@ export async function* shellSort(input: SortInput): AsyncGenerator<SortStep> {
       yield {
         line: 5,
         comparing: [i],
+        action: 'read',
         variables: { gap, i, temp },
       };
 
@@ -553,14 +601,18 @@ export async function* shellSort(input: SortInput): AsyncGenerator<SortStep> {
         yield {
           line: 7,
           comparing: [j - gap, j],
+          action: 'compare',
           variables: { gap, i, j, temp },
         };
         if (array[j - gap] > temp) {
           array[j] = array[j - gap];
+          // temp is kept in the hole, so the bars stay a permutation
+          array[j - gap] = temp;
           yield {
             line: 8,
             array: [...array],
-            comparing: [j, j - gap],
+            comparing: [j - gap, j],
+            action: 'move',
             variables: { gap, i, j, temp },
           };
           j -= gap;
@@ -568,10 +620,12 @@ export async function* shellSort(input: SortInput): AsyncGenerator<SortStep> {
           break;
         }
       }
-      array[j] = temp;
+      const moved = j !== i;
       yield {
         line: 9,
         array: [...array],
+        comparing: moved ? [j] : undefined,
+        action: moved ? 'move' : undefined,
         variables: { gap, i, j, temp },
       };
     }
@@ -618,6 +672,7 @@ export async function* cocktailSort(
       yield {
         line: 7,
         comparing: [i, i + 1],
+        action: 'compare',
         variables: { swapped, start, end, i },
       };
       if (array[i] > array[i + 1]) {
@@ -627,6 +682,7 @@ export async function* cocktailSort(
           line: 8,
           array: [...array],
           comparing: [i, i + 1],
+          action: 'move',
           variables: { swapped, start, end, i },
         };
       }
@@ -641,6 +697,7 @@ export async function* cocktailSort(
       yield {
         line: 16,
         comparing: [i, i + 1],
+        action: 'compare',
         variables: { swapped, start, end, i },
       };
       if (array[i] > array[i + 1]) {
@@ -650,6 +707,7 @@ export async function* cocktailSort(
           line: 17,
           array: [...array],
           comparing: [i, i + 1],
+          action: 'move',
           variables: { swapped, start, end, i },
         };
       }
@@ -684,6 +742,7 @@ export async function* gnomeSort(input: SortInput): AsyncGenerator<SortStep> {
       yield {
         line: 5,
         comparing: [index, index - 1],
+        action: 'compare',
         variables: { index, n },
       };
       if (array[index] >= array[index - 1]) {
@@ -694,6 +753,7 @@ export async function* gnomeSort(input: SortInput): AsyncGenerator<SortStep> {
           line: 8,
           array: [...array],
           comparing: [index, index - 1],
+          action: 'move',
           variables: { index, n },
         };
         index--;
@@ -738,6 +798,7 @@ export async function* combSort(input: SortInput): AsyncGenerator<SortStep> {
       yield {
         line: 11,
         comparing: [i, i + gap],
+        action: 'compare',
         variables: { gap, sorted, i },
       };
       if (array[i] > array[i + gap]) {
@@ -747,6 +808,7 @@ export async function* combSort(input: SortInput): AsyncGenerator<SortStep> {
           line: 12,
           array: [...array],
           comparing: [i, i + gap],
+          action: 'move',
           variables: { gap, sorted, i },
         };
       }
@@ -803,7 +865,12 @@ export async function* countingSort(
 
   for (let i = 0; i < array.length; i++) {
     const val = array[i];
-    yield { line: 7, comparing: [i], variables: { i, val, min } };
+    yield {
+      line: 7,
+      comparing: [i],
+      action: 'read',
+      variables: { i, val, min },
+    };
     count.set(val, countOf(val) + 1);
     yield { line: 8, variables: { i, val, count: countOf(val) } };
   }
@@ -824,6 +891,7 @@ export async function* countingSort(
         line: 14,
         array: [...array],
         comparing: [z - 1],
+        action: 'move',
         variables: { i, z, count: remaining },
       };
     }

@@ -113,6 +113,7 @@ export async function* insert(
   if (values.length === 0) {
     yield {
       line: 2,
+      action: 'move',
       array: [value],
       found: 0,
       variables: { value, status: `inserted ${value} as root` },
@@ -128,13 +129,13 @@ export async function* insert(
     yield {
       line: 4,
       comparing: [index],
+      action: 'compare',
       visited: path,
       variables: { value, node: node.value },
     };
     if (node.value === value) {
       yield {
         line: 12,
-        comparing: [],
         found: index,
         variables: { value, status: `${value} is already in the tree` },
       };
@@ -142,7 +143,12 @@ export async function* insert(
     }
 
     const side: 'left' | 'right' = value < node.value ? 'left' : 'right';
-    yield { line: 5, variables: { value, node: node.value, side } };
+    yield {
+      line: 5,
+      comparing: [index],
+      action: 'compare',
+      variables: { value, node: node.value, side },
+    };
     if (!node[side]) break;
     node = node[side];
   }
@@ -150,8 +156,8 @@ export async function* insert(
   const next = toPreorder([...values, value]);
   yield {
     line: 7,
+    action: 'move',
     array: next,
-    comparing: [],
     // Positions shift when a value is added, so the path is indexed again
     visited: path.map((i) => next.indexOf(values[i])),
     found: next.indexOf(value),
@@ -189,6 +195,8 @@ export async function* remove(
     yield {
       line: value < node.value ? 3 : value > node.value ? 4 : 5,
       comparing: [index],
+      // The match is the `else` branch, which compares nothing itself
+      action: node.value === value ? 'read' : 'compare',
       visited: path,
       variables: { value, node: node.value },
     };
@@ -199,7 +207,6 @@ export async function* remove(
   if (!node) {
     yield {
       line: 2,
-      comparing: [],
       variables: { value, status: `${value} is not in the tree` },
     };
     return;
@@ -215,6 +222,7 @@ export async function* remove(
       yield {
         line: next === node.right ? 8 : 9,
         comparing: [index],
+        action: 'read',
         visited: path,
         variables: { value, next: next.value },
       };
@@ -228,8 +236,8 @@ export async function* remove(
   const result = preorderValues(deleteNode(buildTree(values), value));
   yield {
     line,
+    action: 'move',
     array: result,
-    comparing: [],
     visited: path
       .map((i) => result.indexOf(values[i]))
       .filter((i) => i !== -1),
@@ -260,13 +268,13 @@ export async function* search(
     yield {
       line: 3,
       comparing: [index],
+      action: 'compare',
       visited: path,
       variables: { value, node: node.value },
     };
     if (node.value === value) {
       yield {
         line: 3,
-        comparing: [],
         found: index,
         variables: { value, status: `found ${value}` },
       };
@@ -275,6 +283,8 @@ export async function* search(
     const goLeft = value < node.value;
     yield {
       line: 4,
+      comparing: [index],
+      action: 'compare',
       variables: { value, node: node.value, side: goLeft ? 'left' : 'right' },
     };
     node = goLeft ? node.left : node.right;
@@ -282,7 +292,6 @@ export async function* search(
 
   yield {
     line: 6,
-    comparing: [],
     variables: { value, status: `${value} is not in the tree` },
   };
 }
@@ -332,12 +341,18 @@ async function* traverse(
       yield {
         line: VISIT_LINE[order],
         comparing: [index],
+        action: 'read',
         visited: [...visited],
         variables: variables(),
       };
     }
 
-    yield { line: 1, comparing: [index], variables: variables() };
+    yield {
+      line: 1,
+      comparing: [index],
+      action: 'read',
+      variables: variables(),
+    };
     if (order === 'pre') yield* visit(node);
     yield* walk(node.left);
     if (order === 'in') yield* visit(node);
@@ -349,7 +364,6 @@ async function* traverse(
 
   yield {
     line: 1,
-    comparing: [],
     variables: {
       output: out.join(', '),
       status: values.length ? `visited ${out.length} nodes` : 'tree is empty',

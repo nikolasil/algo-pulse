@@ -48,6 +48,7 @@ const createSummary = () => {
   const visited = new Set<number>();
   const path = new Set<number>();
   let success = false;
+  let cost: number | undefined;
 
   return {
     inspect: (step: PathfindingStep) => {
@@ -56,9 +57,18 @@ const createSummary = () => {
         if (cell.isVisited) visited.add(key);
         if (cell.isPath) path.add(key);
       }
-      if (step.variables.result === 'Path found') success = true;
+      if (step.variables.result === 'Path found') {
+        success = true;
+        // The summed move costs of the path that was found
+        cost = Number(step.variables.totalDistance);
+      }
     },
-    read: () => ({ success, size: visited.size, pathLength: path.size }),
+    read: () => ({
+      success,
+      size: visited.size,
+      pathLength: path.size,
+      cost,
+    }),
   };
 };
 
@@ -142,6 +152,7 @@ export default function GridPage() {
 
   const handlePaint = (row: number, col: number, paint: CellPaint) => {
     if (status !== 'idle') stopSimulation();
+    stopwatch.reset();
     setGrid((current) => {
       const stale = current.some((r) => r.some((n) => n.isVisited || n.isPath));
       const base = stale ? resetGrid(current) : current;
@@ -273,6 +284,7 @@ export default function GridPage() {
           name: hasHeuristic(algo) ? `${algo} (${variant})` : algo,
           time,
           complexity: getAlgoData(algo).complexity.average,
+          work: summary.read().size,
           ...summary.read(),
         });
       }
@@ -287,6 +299,7 @@ export default function GridPage() {
         algorithm: r.name,
         size: r.size ?? 0,
         pathLength: r.pathLength,
+        cost: r.cost,
         success: r.success,
         time: r.time,
         timing: 'benchmark' as const,
@@ -298,6 +311,8 @@ export default function GridPage() {
 
   const explored = grid.flat().filter((n) => n.isVisited).length;
   const result = typeof variables.result === 'string' ? variables.result : '—';
+  const cost =
+    typeof variables.totalDistance === 'number' ? variables.totalDistance : '—';
 
   const announcement = isBenchmarking
     ? ''
@@ -331,6 +346,7 @@ export default function GridPage() {
         value={result}
         highlight={result === 'Path found'}
       />
+      <StatCard label="Cost" value={cost} />
     </>
   );
 
@@ -413,6 +429,7 @@ export default function GridPage() {
             onStepBack={stepBackward}
             onStepForward={stepForward}
             onStartStepByStep={handleStepStart}
+            randomLabel="Clear"
             onGenerate={() => replaceGrid(createGrid(dimensions))}
             onGenerateMaze={() => replaceGrid(createMaze(dimensions))}
             onGeneratePattern={() => {}}
@@ -432,6 +449,9 @@ export default function GridPage() {
           canPause,
           onTogglePause: handleTogglePause,
           onStop: handleStop,
+          canStep: hasGenerator && isPaused && !isBenchmarking,
+          onStepBack: stepBackward,
+          onStepForward: stepForward,
         }}
       >
         <p className="text-sm text-error-400 text-center">

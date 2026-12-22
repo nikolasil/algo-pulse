@@ -128,4 +128,32 @@ describe('Trees page', () => {
     click('Start');
     expect(screen.getByText(/tree is full/)).toBeInTheDocument();
   });
+
+  it('names the legend after the operation', () => {
+    render(<TreeTraversalPage />);
+    expect(screen.getByText('Inserted')).toBeInTheDocument();
+    expect(screen.getByText('Comparing')).toBeInTheDocument();
+    click('In-order');
+    expect(screen.getByText('Current')).toBeInTheDocument();
+    expect(screen.getByText('Found')).toBeInTheDocument();
+    expect(screen.queryByText('Comparing')).not.toBeInTheDocument();
+  });
+
+  it('picks a new target after stepping from the small screen run bar', async () => {
+    render(<TreeTraversalPage />);
+    setTree('[5]');
+    setTarget(8);
+    click('Step');
+    await flush();
+    fireEvent.click(screen.getByRole('tab', { name: /stats/i }));
+    for (let i = 0; i < 10; i++) {
+      await flush();
+      // The run bar's button comes after the control panel's, and goes away
+      const next = screen.getAllByRole('button', { name: 'Next step' });
+      if (next.length === 2) fireEvent.click(next[1]);
+    }
+    expect(screen.getByText(/Run complete. inserted 8/)).toBeInTheDocument();
+    fireEvent.blur(screen.getByLabelText('Target:'));
+    expect(screen.getByLabelText('Target:')).not.toHaveValue(8);
+  });
 });

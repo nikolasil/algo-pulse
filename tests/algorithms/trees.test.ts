@@ -117,3 +117,24 @@ describe('traversals', () => {
     expect(steps.at(-1)?.variables.status).toBe('tree is empty');
   });
 });
+
+describe('operation tags', () => {
+  it('highlights on the step itself, with nothing carried over', async () => {
+    for (const { gen } of Object.values(treeAlgorithms)) {
+      for (const value of [20, 35, 50]) {
+        for (const step of await run(gen(TREE, value))) {
+          if (step.comparing?.length) expect(step.action).toBeDefined();
+        }
+      }
+    }
+    const inserted = await run(insert(TREE, 35));
+    for (const step of inserted.filter((s) => s.line === 5)) {
+      expect(step.comparing).toHaveLength(1);
+      expect(step.action).toBe('compare');
+    }
+    const searched = await run(search(TREE, 60));
+    for (const step of searched.filter((s) => s.line === 4)) {
+      expect(step.comparing).toHaveLength(1);
+    }
+  });
+});

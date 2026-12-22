@@ -8,7 +8,6 @@ interface StatCardProps {
   value: string | number | ReactNode;
   highlight?: boolean;
   icon?: React.ComponentType<{ size?: number; className?: string }>;
-  trend?: 'up' | 'down' | 'stable';
 }
 
 export function StatCard({

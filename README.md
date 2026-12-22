@@ -8,7 +8,7 @@
 
 * **📊 Multi-Module Visualizers**: Sorting, searching, pathfinding and binary search trees (full list below).
 * **💻 Live Code Trace**: Execution flow visualized through React Syntax Highlighter, synchronized with the current step of the algorithm.
-* **⏱️ Benchmark Mode**: Compare the run time of different algorithms on identical datasets.
+* **⏱️ Benchmark Mode**: Compare different algorithms on identical datasets, ranked by the work they do (operations, comparisons or cells visited), with path costs for pathfinding.
 * **📜 Telemetry History**: A results panel listing the runs from the current session.
 * **📱 Adaptive UI**: Fully responsive, dark-themed dashboard built with Tailwind CSS and Framer Motion for smooth transitions.
 
@@ -62,7 +62,7 @@ To allow users to pause, rewind, or step through algorithms, Algo Pulse utilizes
 ```ts
 export async function* bubbleSort({ array }: SortInput): AsyncGenerator<SortStep> {
   // ...
-  yield { line: 4, comparing: [j, j + 1], variables: { i, j } };
+  yield { line: 4, comparing: [j, j + 1], action: 'compare', variables: { i, j } };
   // ...
 }
 ```

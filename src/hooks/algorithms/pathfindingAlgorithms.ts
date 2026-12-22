@@ -25,21 +25,21 @@ export const PathfindingComplexities: Record<
   Complexity
 > = {
   Dijkstra: {
-    best: 'O(E + V log V)',
-    average: 'O(E + V log V)',
-    worst: 'O(E + V log V)',
+    best: 'O((V + E) log V)',
+    average: 'O((V + E) log V)',
+    worst: 'O((V + E) log V)',
     space: 'O(V)',
   },
   'A*': {
-    best: 'O(E)',
-    average: 'O(E log V)',
-    worst: 'O(E log V)',
+    best: 'O((V + E) log V)',
+    average: 'O((V + E) log V)',
+    worst: 'O((V + E) log V)',
     space: 'O(V)',
   },
   Greedy: {
-    best: 'O(E)',
-    average: 'O(E log V)',
-    worst: 'O(E log V)',
+    best: 'O((V + E) log V)',
+    average: 'O((V + E) log V)',
+    worst: 'O((V + E) log V)',
     space: 'O(V)',
   },
   BFS: {
@@ -315,6 +315,7 @@ export async function* aStar(
     };
 
     const neighbors = getNeighbors(curr, grid);
+    let added = 0;
     for (const neighbor of neighbors) {
       const moveCost = getMoveCost(neighbor);
       const gScore = curr.distance + moveCost;
@@ -323,13 +324,16 @@ export async function* aStar(
         neighbor.distance = gScore;
         neighbor.heuristic = getDistance(neighbor, endNode, heuristic);
         neighbor.totalCost = neighbor.distance + neighbor.heuristic;
-        if (!openSet.includes(neighbor)) openSet.push(neighbor);
+        if (!openSet.includes(neighbor)) {
+          openSet.push(neighbor);
+          added++;
+        }
       }
     }
     yield {
       line: 7,
       variables: {
-        neighborsAdded: neighbors.length,
+        neighborsAdded: added,
         currentOpenSet: openSet.length,
       },
     };
@@ -519,17 +523,21 @@ export async function* greedyBestFirst(
     };
 
     const neighbors = getNeighbors(curr, grid);
+    let added = 0;
     for (const neighbor of neighbors) {
       if (!neighbor.isVisited) {
         neighbor.previousNode = curr;
         neighbor.heuristic = getDistance(neighbor, endNode, heuristic);
-        if (!openSet.includes(neighbor)) openSet.push(neighbor);
+        if (!openSet.includes(neighbor)) {
+          openSet.push(neighbor);
+          added++;
+        }
       }
     }
     yield {
       line: 7,
       variables: {
-        neighborsAdded: neighbors.length,
+        neighborsAdded: added,
         currentOpenSet: openSet.length,
       },
     };

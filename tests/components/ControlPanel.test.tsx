@@ -1,5 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { ControlPanel } from '@/components/ControlPanel';
 
@@ -356,4 +357,76 @@ describe('ControlPanel', () => {
     expect(onStepForward).toHaveBeenCalledTimes(1);
     expect(onStop).toHaveBeenCalledTimes(1);
   });
+
+  it('should label the Random button as asked', async () => {
+    const user = userEvent.setup();
+    render(
+      <ControlPanel
+        {...mockProps}
+        hasGenerator={false}
+        randomLabel="Clear Grid"
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: /^data/i }));
+
+    const button = screen.getByRole('button', { name: 'Clear Grid' });
+    expect(button.querySelector('.lucide-eraser')).toBeInTheDocument();
+  });
+
+  it('should run with the typed target on Enter', () => {
+    const run = vi.fn();
+    const Harness = () => {
+      const [target, setTarget] = useState(42);
+      return (
+        <ControlPanel
+          {...mockProps}
+          hasGenerator={false}
+          isSearch
+          targetValue={target}
+          onTargetChange={setTarget}
+          onExecute={() => run(target)}
+        />
+      );
+    };
+    render(<Harness />);
+    const input = screen.getByLabelText(/target/i);
+
+    fireEvent.change(input, { target: { value: '7' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(run).toHaveBeenCalledExactlyOnceWith(7);
+  });
+
+  it('should not run on Enter while locked', () => {
+    const onExecute = vi.fn();
+    render(<ControlPanel {...mockProps} isSearch onExecute={onExecute} />);
+
+    fireEvent.keyDown(screen.getByLabelText(/target/i), { key: 'Enter' });
+
+    expect(onExecute).not.toHaveBeenCalled();
+  });
+
+  it('should hand focus to the run bar where its own Pause is hidden', () => {
+    const style = document.createElement('style');
+    style.textContent = '.hidden { display: none }';
+    document.head.append(style);
+    const view = (running: boolean) => (
+      <>
+        <ControlPanel
+          {...mockProps}
+          hasGenerator={running}
+          isPaused={false}
+        />
+        {running && <button data-run-pause>Bar pause</button>}
+      </>
+    );
+    const { rerender } = render(view(false));
+    screen.getByRole('button', { name: /start/i }).focus();
+
+    rerender(view(true));
+
+    expect(screen.getByRole('button', { name: 'Bar pause' })).toHaveFocus();
+    style.remove();
+  });
 });
+

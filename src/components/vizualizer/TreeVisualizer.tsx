@@ -13,6 +13,9 @@ interface TreeVisualizerProps {
   visited?: number[];
   found?: number | null;
   className?: string;
+  /** Legend wording for the `comparing` and `found` nodes. */
+  currentLabel?: string;
+  foundLabel?: string;
 }
 
 interface PlacedNode {
@@ -85,19 +88,20 @@ const STYLES = {
   idle: { circle: 'fill-surface-800', text: 'fill-white' },
 };
 
-const LEGEND = [
-  { color: 'bg-blue-500', label: 'Comparing' },
-  { color: 'bg-indigo-600', label: 'Visited' },
-  { color: 'bg-success-500', label: 'Found' },
-];
-
 export const TreeVisualizer = ({
   values,
   comparing = [],
   visited = [],
   found = null,
   className = 'h-[360px] lg:h-[clamp(300px,calc(100dvh-420px),600px)]',
+  currentLabel = 'Comparing',
+  foundLabel = 'Found',
 }: TreeVisualizerProps) => {
+  const legend = [
+    { color: 'bg-blue-500', label: currentLabel },
+    { color: 'bg-indigo-600', label: 'Visited' },
+    { color: 'bg-success-500', label: foundLabel },
+  ];
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const svgRef = useRef<SVGSVGElement>(null);
@@ -234,7 +238,7 @@ export const TreeVisualizer = ({
     >
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1 bg-surface-900/50 border-b border-surface-800">
         <ul className="flex items-center gap-3">
-          {LEGEND.map((item) => (
+          {legend.map((item) => (
             <li key={item.label} className="flex items-center gap-1.5">
               <span className={`w-2.5 h-2.5 rounded-full ${item.color}`} />
               <span className="text-[10px] text-surface-400">{item.label}</span>

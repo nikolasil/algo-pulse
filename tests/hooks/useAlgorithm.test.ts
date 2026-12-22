@@ -448,4 +448,62 @@ describe('useAlgorithm', () => {
     expect(pulls).toHaveLength(pulled);
     await expect(run).resolves.toBe(false);
   });
+
+  it('never carries comparing or action over to a later step', async () => {
+    const { result } = renderHook(() => useAlgorithm([]));
+    async function* gen() {
+      yield { line: 1, comparing: [0], action: 'compare' as const, variables: {} };
+      yield { line: 2, variables: {} };
+    }
+
+    act(() => result.current.startStepByStep(gen()));
+    expect(result.current.action).toBeUndefined();
+    await act(() => result.current.stepForward());
+    expect(result.current.comparing).toEqual([0]);
+    expect(result.current.action).toBe('compare');
+    await act(() => result.current.stepForward());
+    expect(result.current.comparing).toEqual([]);
+    expect(result.current.action).toBeUndefined();
+  });
+
+  it('wakes the sleeping loop when a run is finished by stepping', async () => {
+    const { result } = renderHook(() => useAlgorithm([0]));
+    const generator = counter(3);
+    const order: string[] = [];
+    let second!: Promise<boolean>;
+
+    act(() => result.current.setSpeed(10_000));
+    act(() => {
+      result.current.runSimulation(generator).then(() => order.push('first'));
+    });
+    await tick(10);
+    act(() => result.current.togglePause());
+    for (let i = 0; i < 3; i++) await act(() => result.current.stepForward());
+    // No time passes: the first call must not wait out its delay
+    await tick(0);
+    expect(result.current.status).toBe('done');
+    expect(order).toEqual(['first']);
+
+    act(() => {
+      second = result.current.runSimulation(counter(2));
+      second.then(() => order.push('second'));
+    });
+    await tick(30_000);
+    await expect(second).resolves.toBe(true);
+    expect(order).toEqual(['first', 'second']);
+    expect(result.current.array).toEqual([1]);
+  });
+
+  it('resolves a stopped run without waiting out its delay', async () => {
+    const { result } = renderHook(() => useAlgorithm([0]));
+    let done = false;
+    act(() => result.current.setSpeed(10_000));
+    act(() => {
+      result.current.runSimulation(counter(3)).then(() => (done = true));
+    });
+    await tick(10);
+    act(() => result.current.stopSimulation());
+    await tick(0);
+    expect(done).toBe(true);
+  });
 });

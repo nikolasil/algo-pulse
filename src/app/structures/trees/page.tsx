@@ -271,6 +271,9 @@ export default function TreeTraversalPage() {
           canPause: hasGenerator,
           onTogglePause: handleTogglePause,
           onStop: handleStop,
+          canStep: hasGenerator && isPaused,
+          onStepBack: stepBackward,
+          onStepForward: handleStepForward,
         }}
         controls={
           <>
@@ -373,6 +376,8 @@ export default function TreeTraversalPage() {
           comparing={comparing}
           visited={visited}
           found={found}
+          currentLabel={algoData.needsValue ? 'Comparing' : 'Current'}
+          foundLabel={operation === 'Insert' ? 'Inserted' : 'Found'}
         />
         <p className="mt-2 text-xs text-surface-400">
           Manual input is inserted in order with duplicates skipped (up to{' '}

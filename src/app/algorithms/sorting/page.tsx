@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { sortingAlgorithms } from '@/hooks/algorithms/sortingAlgorithms';
+import type { SortingAlgorithmType } from '@/hooks/algorithms/sortingAlgorithms';
+import { ACTION_VERBS } from '@/app/algorithms/actionVerbs';
 import { BenchmarkModal } from '@/components/BenchmarkModal';
 import type { RawBenchmarkData } from '@/components/BenchmarkModal';
 import { CodeViewer } from '@/components/CodeViewer';
@@ -15,12 +17,23 @@ import { StatCard, StatDashboard } from '@/components/StatCard';
 import { TelemetryLog } from '@/components/TelemetryLog';
 import { BarVisualizerContainer } from '@/components/vizualizer/BarVizualizer';
 import { WorkspacePanels } from '@/components/WorkspacePanels';
-import { timeRun, useBenchmarkToken, wait } from '@/hooks/benchmark';
+import {
+  countWork,
+  timeRun,
+  useBenchmarkToken,
+  wait,
+} from '@/hooks/benchmark';
 import { useAlgorithm } from '@/hooks/useAlgorithm';
 import { useBenchmarkPause } from '@/hooks/useBenchmarkPause';
 import { useAudio } from '@/hooks/useAudio';
 import { useSortingLogic } from '@/hooks/useSortingLogic';
 import { useStopwatch } from '@/hooks/useStopwatch';
+
+/** What the `pivot` bar stands for, where it is not a pivot. */
+const PIVOT_LABELS: Partial<Record<SortingAlgorithmType, string>> = {
+  Insertion: 'Key',
+  Selection: 'Current position',
+};
 
 export default function SortingPage() {
   const [arraySize, setArraySize] = useState(30);
@@ -55,6 +68,7 @@ export default function SortingPage() {
     setSpeed,
     speed,
     comparing,
+    action,
     pivot,
     range,
     status,
@@ -182,6 +196,7 @@ export default function SortingPage() {
       const create = () => gen({ array: [...original] });
       const time = await timeRun(create, () => token.cancelled);
       if (time === null) return;
+      const work = await countWork(create);
 
       await comparisonPause.waitWhilePaused(() => token.cancelled);
       if (token.cancelled) return;
@@ -189,6 +204,7 @@ export default function SortingPage() {
       results.push({
         name: algo,
         time,
+        work,
         complexity: complexity.average,
         size: original.length,
       });
@@ -225,7 +241,10 @@ export default function SortingPage() {
     .algorithmTraceCode.split('\n')
     [activeLine - 1]?.trim();
   const compared = (comparing ?? []).map((i) => array[i]).join(' and ');
-  const caption = [compared && `Comparing ${compared}`, traceLine]
+  const caption = [
+    action && compared && `${ACTION_VERBS[action]} ${compared}`,
+    traceLine,
+  ]
     .filter(Boolean)
     .join(' · ');
   const announcement = isBenchmarking
@@ -341,12 +360,17 @@ export default function SortingPage() {
           canPause,
           onTogglePause: handleTogglePause,
           onStop: handleStop,
+          canStep: hasGenerator && isPaused && !isBenchmarking,
+          onStepBack: stepBackward,
+          onStepForward: stepForward,
         }}
       >
         <BarVisualizerContainer
           data={array}
           comparing={comparing}
+          action={action}
           pivot={pivot}
+          pivotLabel={PIVOT_LABELS[algorithm]}
           range={range}
           sorted={isSorted}
           caption={caption || '\u00a0'}

@@ -33,7 +33,25 @@ vi.mock('framer-motion', () => ({
 // Mock react-syntax-highlighter (CodeViewer imports these deep paths)
 vi.mock('react-syntax-highlighter/dist/esm/prism-light', () => ({
   default: Object.assign(
-    ({ children }: MockProps) => React.createElement('pre', null, children),
+    // One span per line, with `lineProps` applied as the real one does
+    vi.fn(({ children, lineProps }: MockProps) =>
+      React.createElement(
+        'pre',
+        null,
+        String(children)
+          .split('\n')
+          .map((text, i) =>
+            React.createElement(
+              'span',
+              {
+                ...(typeof lineProps === 'function' ? lineProps(i + 1) : {}),
+                key: i,
+              },
+              `${text}\n`,
+            ),
+          ),
+      ),
+    ),
     { registerLanguage: () => {} },
   ),
 }));

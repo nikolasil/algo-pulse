@@ -11,6 +11,10 @@ export interface RawBenchmarkData {
   success?: boolean;
   size?: number;
   pathLength?: number;
+  /** Sorting: comparisons, moves and reads. Searching: comparisons. Pathfinding: cells visited. */
+  work: number;
+  /** Path cost, only when a path was found. */
+  cost?: number;
 }
 
 interface BenchmarkModalProps {
@@ -26,11 +30,13 @@ export const formatMs = (time: number): string => {
   return String(Number(time.toFixed(2)));
 };
 
-const formatDelta = (time: number, fastest: number): string => {
-  if (time <= fastest) return 'FASTEST';
+const formatWork = (work: number) => work.toLocaleString('en-US');
+
+const formatDelta = (work: number, fewest: number): string => {
+  if (work <= fewest) return 'FEWEST';
   // A percentage of zero is undefined, so show the absolute gap
-  if (fastest <= 0) return `+${formatMs(time)}ms`;
-  const percent = ((time - fastest) / fastest) * 100;
+  if (fewest <= 0) return `+${formatWork(work)}`;
+  const percent = ((work - fewest) / fewest) * 100;
   return percent < 1 ? '+<1%' : `+${percent.toFixed(0)}%`;
 };
 
@@ -53,23 +59,31 @@ export function BenchmarkModal({
   }, [hasData]);
 
   const results = useMemo(() => {
-    const fastestTime = Math.min(...data.map((r) => r.time));
+    const fewest = Math.min(...data.map((r) => r.work));
+    const lowestCost = Math.min(...data.map((r) => r.cost ?? Infinity));
 
-    return data.map((r) => ({
+    const ranked = data.slice().sort((a, b) => a.work - b.work);
+    return ranked.map((r) => ({
       ...r,
-      isFastest: r.time <= fastestTime,
-      delta: formatDelta(r.time, fastestTime),
+      isBest: r.work <= fewest,
+      isCheapest: r.cost !== undefined && r.cost === lowestCost,
+      delta: formatDelta(r.work, fewest),
     }));
   }, [data]);
 
   if (!data || data.length === 0) return null;
 
-  const maxTime = Math.max(...results.map((r) => r.time));
+  const maxWork = Math.max(...results.map((r) => r.work));
   const isGrid = data.some((item) => item.pathLength !== undefined);
   const isSearch =
     !isGrid && data.some((item) => typeof item.success === 'boolean');
 
   const modeTitle = isGrid ? 'Pathfinding' : isSearch ? 'Searching' : 'Sorting';
+  const unit = isGrid
+    ? 'cells visited'
+    : isSearch
+      ? 'comparisons'
+      : 'operations';
 
   return (
     <dialog
@@ -123,28 +137,34 @@ export function BenchmarkModal({
                 Efficiency Chart
               </h4>
             </div>
+            <p className="mb-3 text-[10px] text-surface-400">
+              Ranked by {unit}
+              {!isGrid && !isSearch && ' (comparisons, moves and reads)'}. Times
+              include tracing overhead, and small inputs don&apos;t show
+              asymptotic growth.
+            </p>
             <div className="space-y-3">
               {results.map((res) => (
                 <div key={res.name} className="space-y-1">
                   <div className="flex items-center justify-between">
                     <span
                       className={`text-sm font-medium ${
-                        res.isFastest ? 'text-primary-400' : 'text-surface-300'
+                        res.isBest ? 'text-primary-400' : 'text-surface-300'
                       }`}
                     >
                       {res.name}
                     </span>
                     <span className="text-xs font-mono text-surface-400">
-                      {formatMs(res.time)}ms
+                      {formatWork(res.work)} {unit}
                     </span>
                   </div>
                   <div className="h-2 w-full bg-surface-800 rounded-full overflow-hidden">
                     <motion.div
                       initial={{ width: 0 }}
-                      animate={{ width: `${Math.max(5, maxTime > 0 ? (res.time / maxTime) * 100 : 0)}%` }}
+                      animate={{ width: `${Math.max(5, maxWork > 0 ? (res.work / maxWork) * 100 : 0)}%` }}
                       transition={{ duration: 0.5, ease: 'easeOut' }}
                       className={`h-full rounded-full transition-all ${
-                        res.isFastest
+                        res.isBest
                           ? 'bg-primary-500 shadow-lg shadow-primary-500/30'
                           : 'bg-surface-500'
                       }`}
@@ -164,8 +184,8 @@ export function BenchmarkModal({
               {results.map((res) => (
                 <div
                   key={res.name}
-                  className={`flex items-center justify-between p-3 rounded-lg border transition-all ${
-                    res.isFastest
+                  className={`flex items-center justify-between gap-3 p-3 rounded-lg border transition-all ${
+                    res.isBest
                       ? 'bg-primary-500/5 border-primary-500/30'
                       : 'bg-surface-800/30 border-surface-700/50'
                   }`}
@@ -173,7 +193,7 @@ export function BenchmarkModal({
                   <div className="flex items-center gap-3">
                     <div
                       className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-sm ${
-                        res.isFastest
+                        res.isBest
                           ? 'bg-primary-500 text-surface-950'
                           : 'bg-surface-700 text-surface-300'
                       }`}
@@ -184,10 +204,10 @@ export function BenchmarkModal({
                       <h5 className="text-sm font-medium text-surface-200">
                         {res.name}
                       </h5>
-                      <div className="flex items-center gap-2 mt-0.5">
+                      <div className="flex flex-wrap items-center gap-2 mt-0.5">
                         <span
                           className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                            res.isFastest
+                            res.isBest
                               ? 'bg-primary-500/20 text-primary-400'
                               : 'bg-surface-700 text-surface-300'
                           }`}
@@ -196,9 +216,14 @@ export function BenchmarkModal({
                         </span>
                         <span className="text-[10px] text-surface-400 font-mono uppercase">
                           {isGrid
-                            ? `Visited: ${res.size ?? 0}`
+                            ? `Path: ${res.pathLength ?? 0}${res.cost === undefined ? '' : ` · Cost: ${res.cost}`}`
                             : `Size: ${res.size ?? 0}`}
                         </span>
+                        {res.isCheapest && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-warning-400/10 text-warning-400">
+                            LOWEST COST
+                          </span>
+                        )}
                         {(isGrid || isSearch) && (
                           <span
                             className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
@@ -216,9 +241,12 @@ export function BenchmarkModal({
                   <div className="text-right">
                     <div
                       className={`text-base font-mono font-bold ${
-                        res.isFastest ? 'text-primary-400' : 'text-surface-300'
+                        res.isBest ? 'text-primary-400' : 'text-surface-300'
                       }`}
                     >
+                      {formatWork(res.work)}
+                    </div>
+                    <div className="text-[10px] text-surface-400 font-mono">
                       {formatMs(res.time)}ms
                     </div>
                     <div className="text-[10px] text-surface-400 font-mono uppercase">

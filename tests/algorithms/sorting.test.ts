@@ -591,3 +591,103 @@ describe('sort specifics', () => {
     }
   });
 });
+
+// --- Operation tags, ranges and permutations ---
+
+const tagInputs = inputs.filter(([, values]) => values.length > 1);
+
+// The trace lines that really compare elements
+const comparisons =
+  /if \(arr\[|if \(left\[i\] <=|if \(left < n|if \(right < n|while \(j >= 0|for \(j = i|if \(index === 0/;
+
+describe.each(sorts)('$name sort tags', ({ name, sort, code }) => {
+  const lines = code.split('\n').map((line) => line.trim());
+
+  it('tags exactly the highlighting steps, matching the traced line', async () => {
+    for (const [, values] of inputs) {
+      for (const step of await collect(sort({ array: [...values] }))) {
+        expect(Boolean(step.action)).toBe(Boolean(step.comparing?.length));
+        const text = lines[(step.line ?? 0) - 1];
+        if (step.action === 'compare') {
+          expect(name).not.toBe('counting');
+          expect(text).toMatch(comparisons);
+        }
+        if (step.action === 'move') expect(step.array).toBeDefined();
+      }
+    }
+  });
+});
+
+describe.each(sorts.filter((s) => s.name === 'quick' || s.name === 'merge'))(
+  '$name sort range',
+  ({ sort }) => {
+    it('keeps every highlighted bar inside the active range', async () => {
+      for (const [, values] of tagInputs) {
+        let range: [number, number] | undefined;
+        for (const step of await collect(sort({ array: [...values] }))) {
+          range = step.range ?? range;
+          for (const index of step.comparing ?? []) {
+            expect(index).toBeGreaterThanOrEqual(range![0]);
+            expect(index).toBeLessThanOrEqual(range![1]);
+          }
+        }
+      }
+    });
+  },
+);
+
+describe.each(sorts.filter((s) => s.name === 'insertion' || s.name === 'shell'))(
+  '$name sort hole',
+  ({ name, sort }) => {
+    it('stays a permutation and highlights the compared values', async () => {
+      for (const [, values] of tagInputs) {
+        let current = [...values];
+        for (const step of await collect(sort({ array: [...values] }))) {
+          current = step.array ?? current;
+          expect(numeric(current)).toEqual(numeric(values));
+          const held = step.variables.key ?? step.variables.temp;
+          const pair = step.comparing?.map((i) => current[i]);
+          if (step.action === 'compare') {
+            const [left, right] = step.comparing!;
+            expect(right - left).toBe(
+              name === 'shell' ? step.variables.gap : 1,
+            );
+            expect(pair![1]).toBe(held);
+          }
+          if (name === 'insertion' && [6, 7, 10].includes(step.line!)) {
+            expect(current[step.pivot!]).toBe(held);
+          }
+        }
+      }
+    });
+  },
+);
+
+describe('operation counts', () => {
+  const tally = async (gen: AsyncGenerator<SortStep>) => {
+    const counts = { compare: 0, move: 0, read: 0 };
+    for (const step of await collect(gen)) {
+      if (step.action) counts[step.action]++;
+    }
+    return counts;
+  };
+
+  it('counts one step per operation', async () => {
+    expect(await tally(bubbleSort({ array: [3, 2, 1] }))).toEqual({
+      compare: 3,
+      move: 3,
+      read: 0,
+    });
+    // Sorted input only ever swaps values with themselves
+    expect(await tally(quickSort({ array: [1, 2, 3, 4] }))).toEqual({
+      compare: 6,
+      move: 0,
+      read: 0,
+    });
+    expect(await tally(countingSort({ array: [2, 1, 2] }))).toEqual({
+      compare: 0,
+      move: 3,
+      read: 3,
+    });
+  });
+});

@@ -1,7 +1,12 @@
 'use client';
 import { useState, useRef, useCallback, useEffect } from 'react';
 import type { SetStateAction } from 'react';
-import type { AllStepTypes, TreeStep, VisualState } from './algorithms/general';
+import type {
+  AllStepTypes,
+  StepAction,
+  TreeStep,
+  VisualState,
+} from './algorithms/general';
 import type { SortStep } from './algorithms/sortingAlgorithms';
 import type {
   CellChange,
@@ -12,10 +17,7 @@ import type { SearchStep } from './algorithms/searchingAlgorithms';
 
 export type SimulationStatus = 'idle' | 'running' | 'paused' | 'done';
 
-interface Snapshot extends VisualState {
-  /** True when this step itself carried a comparison (drives onStep). */
-  compared: boolean;
-}
+type Snapshot = VisualState;
 
 /** One generator run. `history` + `cursor` is the source of truth. */
 interface Session {
@@ -29,6 +31,8 @@ interface Session {
   stopped: boolean;
   looping: boolean;
   onStep?: OnStep;
+  /** Ends the run loop's current sleep early. */
+  wake?: () => void;
 }
 
 /** Called for each comparison with the value at `index` of the step's array. */
@@ -36,8 +40,16 @@ type OnStep = (value: number, index: number) => void;
 
 const PAUSE_POLL_MS = 100;
 
-const wait = (ms: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, ms));
+/** A wait that ends early when the session is completed or discarded. */
+const sleep = (session: Session, ms: number) =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(done, ms);
+    function done() {
+      clearTimeout(timer);
+      resolve();
+    }
+    session.wake = done;
+  });
 
 // previousNode chains are recursive, so copying them would exhaust memory.
 const snapshotGrid = (grid: PathfindingNode[][]) =>
@@ -57,6 +69,7 @@ const applyCells = (grid: PathfindingNode[][], cells: CellChange[]) => {
 // Steps only carry what changed; everything else is shared with `prev`.
 const toSnapshot = (step: AllStepTypes, prev: Snapshot): Snapshot => {
   const { array, comparing, pivot, range } = step as Partial<SortStep>;
+  const { action } = step as Partial<SortStep | SearchStep | TreeStep>;
   const { found } = step as Partial<SearchStep>;
   const { cells } = step as Partial<PathfindingStep>;
   const { visited } = step as Partial<TreeStep>;
@@ -65,8 +78,8 @@ const toSnapshot = (step: AllStepTypes, prev: Snapshot): Snapshot => {
     line: step.line ?? prev.line,
     array: array ? [...array] : prev.array,
     grid: cells ? applyCells(prev.grid ?? [], cells) : prev.grid,
-    comparing: comparing ?? prev.comparing,
-    compared: !!comparing?.length,
+    comparing: comparing ?? [],
+    action,
     found: found ?? prev.found,
     visited: visited ? [...visited] : prev.visited,
     range: range ?? prev.range,
@@ -105,6 +118,7 @@ export const useAlgorithm = (
   const [hasGenerator, setHasGenerator] = useState(false);
   const [speed, setSpeed] = useState(50);
   const [comparing, setComparing] = useState<number[] | undefined>([]);
+  const [action, setAction] = useState<StepAction | undefined>();
   const [activeLine, setActiveLine] = useState<number>(0);
   const [found, setFound] = useState<number | null>(null);
   const [range, setRange] = useState<[number, number] | null>(null);
@@ -161,7 +175,11 @@ export const useAlgorithm = (
 
   /** Detach the current run so that it can never write state or pull again. */
   const discardSession = useCallback(() => {
-    if (sessionRef.current) sessionRef.current.stopped = true;
+    const session = sessionRef.current;
+    if (session) {
+      session.stopped = true;
+      session.wake?.();
+    }
     sessionRef.current = null;
     generatorRef.current = null;
   }, []);
@@ -172,6 +190,7 @@ export const useAlgorithm = (
     setStatus('idle');
     setHasGenerator(false);
     setComparing([]);
+    setAction(undefined);
     setActiveLine(0);
     setVariables({});
     clearHighlights();
@@ -246,7 +265,6 @@ export const useAlgorithm = (
           array: [...arrayRef.current],
           grid: snapshotGrid(gridRef.current),
           comparing: [],
-          compared: false,
           variables: {},
         },
         pending: null,
@@ -261,6 +279,7 @@ export const useAlgorithm = (
       setStatus(paused ? 'paused' : 'running');
       setHasGenerator(true);
       setComparing([]);
+      setAction(undefined);
       setActiveLine(0);
       setVariables({});
       clearHighlights();
@@ -275,6 +294,7 @@ export const useAlgorithm = (
     setArray(arrayRef.current);
     setGrid(gridRef.current);
     setComparing(state.comparing);
+    setAction(state.action);
     setActiveLine(state.line);
     setVariables(state.variables);
     setFound(state.found ?? null);
@@ -321,7 +341,9 @@ export const useAlgorithm = (
       setStatus('done');
       setHasGenerator(false);
       setComparing([]);
+      setAction(undefined);
       setActiveLine(0);
+      session.wake?.();
     },
     [setPaused],
   );
@@ -362,16 +384,16 @@ export const useAlgorithm = (
       try {
         while (!session.stopped && !session.completed) {
           if (pauseRef.current) {
-            await wait(PAUSE_POLL_MS);
+            await sleep(session, PAUSE_POLL_MS);
           } else if (!atEnd(session)) {
             const state = moveCursor(session, 1);
             applySnapshot(state);
-            const index = state.compared ? state.comparing?.[0] : undefined;
+            const index = state.comparing?.[0];
             if (index !== undefined) {
               const val = state.array?.[index];
               if (val !== undefined) session.onStep?.(val, index);
             }
-            await wait(speedRef.current);
+            await sleep(session, speedRef.current);
           } else if (session.exhausted) {
             complete(session);
           } else {
@@ -421,6 +443,7 @@ export const useAlgorithm = (
     setArray: updateArray,
     setGrid: updateGrid,
     comparing,
+    action,
     activeLine,
     variables,
     found,

@@ -8,7 +8,8 @@ import {
   useCallback,
   useId,
 } from 'react';
-import type { FormEvent } from 'react';
+import { flushSync } from 'react-dom';
+import type { FormEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ChevronDown,
@@ -26,6 +27,7 @@ import {
   Shuffle,
   Grid3X3,
   Wand2,
+  Eraser,
 } from 'lucide-react';
 
 interface ControlPanelProps {
@@ -51,6 +53,8 @@ interface ControlPanelProps {
   onSizeChange: (size: number) => void;
   onStepBack: () => void;
   onStepForward: () => void;
+  /** Label of the `onGenerate` button. */
+  randomLabel?: string;
   /** The Shuffle button is hidden without it. */
   onShuffle?: () => void;
   onGenerate: () => void;
@@ -171,6 +175,7 @@ export const ControlPanel = ({
   onStepBack,
   onStepForward,
   onShuffle,
+  randomLabel = 'Random',
   onGenerate,
   onGeneratePattern,
   onManualUpdate,
@@ -226,10 +231,39 @@ export const ControlPanel = ({
   useLayoutEffect(() => {
     if (!focusLostRef.current) return;
     focusLostRef.current = false;
-    actionsRef.current
-      ?.querySelector<HTMLButtonElement>('[data-autofocus]:not(:disabled)')
-      ?.focus();
+    const actions = actionsRef.current;
+    if (!actions) return;
+    // Small screens hide Pause and Stop here; the run bar has its own
+    const hidden = getComputedStyle(actions).display === 'none';
+    const next = hidden
+      ? document.querySelector<HTMLButtonElement>(
+          '[data-run-pause]:not(:disabled)',
+        )
+      : actions.querySelector<HTMLButtonElement>(
+          '[data-autofocus]:not(:disabled)',
+        );
+    next?.focus();
   }, [isLocked]);
+
+  // The run started from the Target field must see the value just committed
+  const executeRef = useRef(onExecute);
+  useLayoutEffect(() => {
+    executeRef.current = onExecute;
+  });
+
+  const handleTargetKeyDown = (event: ReactKeyboardEvent) => {
+    if (event.key !== 'Enter' || event.repeat || isLocked) return;
+    event.preventDefault();
+    const text = targetDraft ?? '';
+    // Renders before returning, so executeRef holds a handler with the value
+    flushSync(() => {
+      if (text !== '' && Number.isFinite(Number(text)))
+        onTargetChange?.(Number(text));
+      setTargetDraft(null);
+    });
+    focusLostRef.current = true;
+    executeRef.current();
+  };
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
@@ -383,6 +417,7 @@ export const ControlPanel = ({
                         if (text !== '' && Number.isFinite(Number(text)))
                           onTargetChange?.(Number(text));
                       }}
+                      onKeyDown={handleTargetKeyDown}
                       onBlur={() => setTargetDraft(null)}
                       className={`w-16 bg-transparent text-sm font-bold text-primary-400 rounded disabled:opacity-30 ${FOCUS_RING}`}
                     />
@@ -414,7 +449,8 @@ export const ControlPanel = ({
                 {/* Main Action Buttons */}
                 <div
                   ref={actionsRef}
-                  className="order-first sm:order-none sm:ml-auto flex items-center gap-2"
+                  // The run bar replaces Pause and Stop on small screens
+                  className={`order-first sm:order-none sm:ml-auto items-center gap-2 ${isLocked ? 'hidden lg:flex' : 'flex'}`}
                 >
                   {!hasGenerator && !isBenchmarking ? (
                     <>
@@ -606,8 +642,12 @@ export const ControlPanel = ({
                     disabled={isLocked}
                     className="flex items-center justify-center gap-2 py-2 rounded-lg bg-surface-800 hover:bg-surface-700 disabled:opacity-30 transition-colors touch-target focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
                   >
-                    <RefreshCw size={14} className="text-primary-400" />
-                    <span className="text-xs font-medium">Random</span>
+                    {randomLabel === 'Random' ? (
+                      <RefreshCw size={14} className="text-primary-400" />
+                    ) : (
+                      <Eraser size={14} className="text-primary-400" />
+                    )}
+                    <span className="text-xs font-medium">{randomLabel}</span>
                   </button>
                   {viewMode === 'Grid' && (
                     <button

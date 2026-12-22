@@ -1,44 +1,56 @@
 'use client';
 import { useCallback, useEffect, useRef } from 'react';
+import type { StepAction } from './algorithms/general';
 
 const MIN_TOTAL_MS = 20;
-const MAX_RUNS = 200;
-const YIELD_EVERY_MS = 30;
+const MAX_BATCH = 50_000; // bounds the memory held by the prepared inputs
 
 export const wait = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
- * Average duration in ms of a headless pass. Runs repeatedly (after one warm-up)
- * until the total is long enough to be stable. Resolves null when cancelled.
+ * Average duration in ms of a headless pass. A single pass can be shorter than
+ * the clock tick, so (after one warm-up) whole batches are timed, growing until
+ * one is long enough to be stable. Resolves null when cancelled.
  */
 export async function timeRun<T>(
   create: () => AsyncGenerator<T>,
   isCancelled: () => boolean,
   inspect?: (step: T) => void,
 ): Promise<number | null> {
-  let total = 0;
-  let runs = -1; // the first pass is the warm-up
-  let lastYield = performance.now();
-
-  while (runs < MAX_RUNS && total < MIN_TOTAL_MS) {
-    const steps = create(); // input copies stay outside the measurement
-    const start = performance.now();
+  const drain = async (steps: AsyncGenerator<T>) => {
     for (let r = await steps.next(); !r.done; r = await steps.next()) {
       inspect?.(r.value);
     }
-    const end = performance.now();
-    if (runs >= 0) total += end - start;
-    runs++;
+  };
+  await drain(create()); // warm-up
 
-    if (end - lastYield > YIELD_EVERY_MS) {
-      await wait(0);
-      lastYield = performance.now();
-    }
+  let size = 1;
+  for (;;) {
+    await wait(0); // lets the UI paint and Stop work
     if (isCancelled()) return null;
-  }
 
-  return total / runs;
+    // Input copies stay outside the measurement
+    const batch = Array.from({ length: size }, create);
+    const start = performance.now();
+    for (const steps of batch) await drain(steps);
+    const elapsed = performance.now() - start;
+
+    if (isCancelled()) return null;
+    if (elapsed >= MIN_TOTAL_MS || size >= MAX_BATCH) return elapsed / size;
+    const next =
+      elapsed < 1 ? size * 8 : Math.ceil((size * MIN_TOTAL_MS * 1.25) / elapsed);
+    size = Math.min(next, MAX_BATCH);
+  }
+}
+
+/** Number of operations (steps with an `action`) in one untimed pass. */
+export async function countWork<T extends { action?: StepAction }>(
+  create: () => AsyncGenerator<T>,
+): Promise<number> {
+  let work = 0;
+  for await (const step of create()) if (step.action) work++;
+  return work;
 }
 
 export interface BenchmarkToken {

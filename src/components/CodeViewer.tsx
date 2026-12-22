@@ -6,7 +6,7 @@ import javascript from 'react-syntax-highlighter/dist/esm/languages/prism/javasc
 import atomDark from 'react-syntax-highlighter/dist/esm/styles/prism/atom-dark';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Code2, Variable, Activity, ChevronDown, ChevronUp } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useRef, useState } from 'react';
 import { SortingAlgoData } from '@/hooks/useSortingLogic';
 import { SearchingAlgoData } from '@/hooks/useSearchingLogic';
 import { PathfindingAlgoData } from '@/hooks/usePathfindingLogic';
@@ -60,6 +60,37 @@ function SectionHeader({ id, icon: Icon, title, count, isExpanded, onToggle }: S
   );
 }
 
+// Tokenizing is slow, so this renders only when the source changes. The active
+// line's class is moved by hand.
+const HighlightedCode = memo(function HighlightedCode({
+  code,
+}: {
+  code: string;
+}) {
+  return (
+    <SyntaxHighlighter
+      language="javascript"
+      style={atomDark}
+      customStyle={{
+        background: 'transparent',
+        padding: '12px 16px',
+        margin: 0,
+        fontSize: '11px',
+        lineHeight: '1.6',
+        minWidth: '100%',
+      }}
+      showLineNumbers={true}
+      wrapLines={true}
+      lineProps={(lineNumber: number) => ({
+        className: 'trace-line',
+        'data-line': lineNumber,
+      })}
+    >
+      {code}
+    </SyntaxHighlighter>
+  );
+});
+
 export const CodeViewer = ({ data, activeLine, variables }: Props) => {
   const [expandedSections, setExpandedSections] = useState<Set<SectionKey>>(
     new Set(['code', 'variables']),
@@ -68,10 +99,13 @@ export const CodeViewer = ({ data, activeLine, variables }: Props) => {
   const codeRef = useRef<HTMLDivElement>(null);
 
   // Scrolls only the code box; scrollIntoView would also move the page
-  useEffect(() => {
+  useLayoutEffect(() => {
     const box = codeRef.current;
-    const line = box?.querySelector<HTMLElement>('.trace-active');
-    if (!box || !line) return;
+    if (!box) return;
+    box.querySelector('.trace-active')?.classList.remove('trace-active');
+    const line = box.querySelector<HTMLElement>(`[data-line="${activeLine}"]`);
+    if (!line) return;
+    line.classList.add('trace-active');
 
     const boxRect = box.getBoundingClientRect();
     const lineRect = line.getBoundingClientRect();
@@ -117,40 +151,7 @@ export const CodeViewer = ({ data, activeLine, variables }: Props) => {
                 aria-label="Source code"
                 className="relative max-h-64 overflow-auto scrollbar-thin focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-400"
               >
-                <SyntaxHighlighter
-                  language="javascript"
-                  style={atomDark}
-                  customStyle={{
-                    background: 'transparent',
-                    padding: '12px 16px',
-                    margin: 0,
-                    fontSize: '11px',
-                    lineHeight: '1.6',
-                    minWidth: '100%',
-                  }}
-                  showLineNumbers={true}
-                  wrapLines={true}
-                  lineProps={(lineNumber: number) => {
-                    const isCurrent = lineNumber === activeLine;
-                    return {
-                      className: isCurrent ? 'trace-active' : undefined,
-                      style: {
-                        display: 'block',
-                        width: '100%',
-                        backgroundColor: isCurrent
-                          ? 'rgba(6, 182, 212, 0.15)'
-                          : 'transparent',
-                        borderLeft: isCurrent
-                          ? '2px solid #06b6d4'
-                          : '2px solid transparent',
-                        paddingLeft: '8px',
-                        transition: 'all 0.15s ease',
-                      },
-                    };
-                  }}
-                >
-                  {data.algorithmTraceCode}
-                </SyntaxHighlighter>
+                <HighlightedCode code={data.algorithmTraceCode} />
               </div>
             </motion.div>
           )}

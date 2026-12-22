@@ -3,7 +3,7 @@ import {
   dijkstra, aStar, bfs, dfs, greedyBestFirst, 
   createPathfindingNode, PathfindingNode,
   PathfindingStep, PathfindingHeuristicType,
-  dijkstraTraceCode, aStarTraceCode, greedyTraceCode, bfsTraceCode, dfsTraceCode 
+  dijkstraTraceCode, aStarTraceCode, greedyTraceCode, bfsTraceCode, dfsTraceCode, PathfindingComplexities
 } from '@/hooks/algorithms/pathfindingAlgorithms';
 
 const marksPath = (step: PathfindingStep, row: number, col: number) =>
@@ -383,4 +383,36 @@ describe('Pathfinding step contract', () => {
       }
     },
   );
+});
+
+describe.each([
+  ['A*', aStar],
+  ['Greedy', greedyBestFirst],
+] as const)('%s open set reporting', (_, search) => {
+  it('counts only the neighbours it actually added', async () => {
+    const grid = Array.from({ length: 4 }, (_, row) =>
+      Array.from({ length: 4 }, (_, col) => createPathfindingNode(row, col)),
+    );
+    let size = 1; // the start
+    for await (const step of search({
+      grid,
+      startNode: grid[0][0],
+      endNode: grid[3][3],
+      options: { heuristic: 'Manhattan' },
+    })) {
+      const variables: PathfindingStep['variables'] = step.variables;
+      const { neighborsAdded, currentOpenSet } = variables;
+      if (neighborsAdded === undefined) continue;
+      // One cell left the open set before these were added
+      expect(currentOpenSet).toBe(size - 1 + Number(neighborsAdded));
+      size = Number(currentOpenSet);
+    }
+  });
+});
+
+it('gives the three priority searches the same complexity', () => {
+  for (const name of ['Dijkstra', 'A*', 'Greedy'] as const) {
+    expect(PathfindingComplexities[name].average).toBe('O((V + E) log V)');
+    expect(PathfindingComplexities[name].worst).toBe('O((V + E) log V)');
+  }
 });

@@ -263,7 +263,12 @@ export const GridVisualizer = ({
   };
 
   const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (disabled || e.button !== 0 || !e.isPrimary) return;
+    if (disabled) {
+      // A focused cell would take the Space that should start the next run
+      if (e.pointerType === 'mouse') e.preventDefault();
+      return;
+    }
+    if (e.button !== 0 || !e.isPrimary) return;
     const element = getCellElement(e.target as Element);
     if (!element) return;
 
@@ -455,7 +460,7 @@ export const GridVisualizer = ({
           { color: 'bg-warning-400', label: 'Path' },
           { color: 'bg-primary-600', label: 'Visited' },
           { color: 'bg-surface-500', label: 'Wall' },
-          { color: 'bg-amber-700', label: 'Mud' },
+          { color: 'bg-amber-700', label: 'Mud (cost 5)' },
         ].map((item) => (
           <div key={item.label} className="flex items-center gap-1.5">
             <div
@@ -464,6 +469,7 @@ export const GridVisualizer = ({
             <span className="text-[10px] text-surface-400">{item.label}</span>
           </div>
         ))}
+        <span className="text-[10px] text-surface-400">Other cells cost 1</span>
       </div>
     </div>
   );

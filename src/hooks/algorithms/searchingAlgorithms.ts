@@ -1,4 +1,4 @@
-import { Complexity } from './general';
+import type { Complexity, StepAction } from './general';
 
 // Update the list of algorithms
 export const searchAlgorithms: SearchAlgorithmType[] = [
@@ -50,6 +50,7 @@ export interface SearchInput {
 export interface SearchStep {
   line: number;
   comparing?: number[];
+  action?: StepAction;
   range?: [number, number];
   found?: number;
   variables: Record<string, number | string | boolean | undefined>;
@@ -71,6 +72,7 @@ export async function* linearSearch(
     yield {
       line: 3,
       comparing: [i],
+      action: 'compare',
       variables: { i, current: array[i], target },
     };
     if (array[i] === target) {
@@ -107,6 +109,7 @@ export async function* binarySearch(
     yield {
       line: 5,
       comparing: [mid],
+      action: 'compare',
       variables: { low, high, mid, val: array[mid] },
     };
 
@@ -157,17 +160,16 @@ export async function* jumpSearch(
   yield { line: 3, variables: { jumpSize, step } };
   yield { line: 4, variables: { prev } };
 
-  while (array[Math.min(step, n) - 1] < target) {
+  // Each check is yielded before it is made, so the failing one counts too
+  while (n > 0) {
+    const checkIdx = Math.min(step, n) - 1;
     yield {
       line: 5,
-      comparing: [Math.min(step, n) - 1],
-      variables: {
-        prev,
-        step,
-        checkIdx: Math.min(step, n) - 1,
-        val: array[Math.min(step, n) - 1],
-      },
+      comparing: [checkIdx],
+      action: 'compare',
+      variables: { prev, step, checkIdx, val: array[checkIdx] },
     };
+    if (!(array[checkIdx] < target)) break;
     prev = step;
     yield { line: 6, variables: { prev, step } };
     step += jumpSize;
@@ -183,12 +185,14 @@ export async function* jumpSearch(
     range: [prev, Math.min(step, n) - 1],
     variables: { prev, step, phase: 'Linear' },
   };
-  while (array[prev] < target) {
+  while (prev < n) {
     yield {
       line: 10,
       comparing: [prev],
+      action: 'compare',
       variables: { prev, val: array[prev] },
     };
+    if (!(array[prev] < target)) break;
     prev++;
     if (prev === Math.min(step, n)) {
       yield { line: 12, variables: { prev, status: 'Not in block' } };
@@ -199,6 +203,7 @@ export async function* jumpSearch(
   yield {
     line: 14,
     comparing: [prev],
+    action: 'compare',
     variables: { prev, finalVal: array[prev] },
   };
   if (array[prev] === target) {
@@ -235,12 +240,25 @@ export async function* interpolationSearch(
 
   yield { line: 2, variables: { low, high } };
 
-  while (low <= high && target >= array[low] && target <= array[high]) {
-    yield { line: 3, range: [low, high], variables: { low, high, target } };
+  while (low <= high) {
+    // Yielded before the bounds are checked, so a failing check counts too
+    yield {
+      line: 3,
+      range: [low, high],
+      comparing: [low, high],
+      action: 'compare',
+      variables: { low, high, target },
+    };
+    if (!(target >= array[low] && target <= array[high])) break;
 
     // Equal ends (one element or all duplicates) would divide 0 / 0 below.
     if (array[low] === array[high]) {
-      yield { line: 4, variables: { low, high, flat: true } };
+      yield {
+        line: 4,
+        comparing: [low, high],
+        action: 'compare',
+        variables: { low, high, flat: true },
+      };
       if (array[low] === target) {
         yield { line: 5, found: low, variables: { low, found: true } };
         return;
@@ -255,9 +273,11 @@ export async function* interpolationSearch(
         ((target - array[low]) * (high - low)) / (array[high] - array[low]),
       );
 
+    yield { line: 8, variables: { low, high, pos } };
     yield {
-      line: 8,
+      line: 11,
       comparing: [pos],
+      action: 'compare',
       variables: { low, high, pos, val: array[pos] },
     };
 
@@ -300,7 +320,12 @@ export async function* exponentialSearch(
   const { array, target } = input;
   const n = array.length;
 
-  yield { line: 2, comparing: [0], variables: { i: 0, val: array[0], target } };
+  yield {
+    line: 2,
+    comparing: [0],
+    action: 'compare',
+    variables: { i: 0, val: array[0], target },
+  };
   if (array[0] === target) {
     yield { line: 2, found: 0, variables: { found: true } };
     return;
@@ -309,12 +334,14 @@ export async function* exponentialSearch(
   let i = 1;
   yield { line: 3, variables: { i } };
 
-  while (i < n && array[i] <= target) {
+  while (i < n) {
     yield {
       line: 4,
       comparing: [i],
+      action: 'compare',
       variables: { i, val: array[i], status: 'Doubling' },
     };
+    if (!(array[i] <= target)) break;
     i = i * 2;
     yield { line: 5, variables: { i } };
   }
@@ -330,7 +357,12 @@ export async function* exponentialSearch(
   while (low <= high) {
     const mid = Math.floor((low + high) / 2);
     yield { line: 9, range: [low, high], variables: { low, high, mid } };
-    yield { line: 10, comparing: [mid], variables: { mid, val: array[mid] } };
+    yield {
+      line: 10,
+      comparing: [mid],
+      action: 'compare',
+      variables: { mid, val: array[mid] },
+    };
 
     if (array[mid] === target) {
       yield { line: 10, found: mid, variables: { mid, found: true } };
