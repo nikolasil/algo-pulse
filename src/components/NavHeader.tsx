@@ -13,7 +13,7 @@ export function NavHeader({ title, subtitle }: NavHeaderProps) {
     <header className="flex flex-col gap-3 pb-4 border-b border-surface-800">
       <Link
         href="/"
-        className="flex items-center gap-2 text-xs text-surface-400 hover:text-primary-400 transition-colors group w-fit rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
+        className="flex items-center gap-2 text-xs text-surface-400 hover:text-primary-400 transition-colors group w-fit min-h-11 lg:min-h-0 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
       >
         <ArrowLeft
           size={14}

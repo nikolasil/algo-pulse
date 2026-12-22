@@ -92,7 +92,7 @@ Algorithms must be implemented as **Async Generators** to support step-by-step v
 - `src/app/`: App router pages and layouts.
 - `src/components/`: Reusable UI components.
 - `src/hooks/`: Custom hooks and algorithm implementations.
-- `src/structures/`: Logic for specific data structures (e.g., trees).
+- `src/structures/`: Logic for specific data structures. `treeAlgorithms.ts` holds the binary search tree generators; the page state is the tree's values in preorder, and `TreeStep` indices refer to that list.
 - `src/types/`: Global and shared type definitions.
 
 ## 4. Cursor & Copilot Rules

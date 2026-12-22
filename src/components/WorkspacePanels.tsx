@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import type { ReactNode } from 'react';
+import { Pause, Play, Square } from 'lucide-react';
 import {
   getMobilePanelId,
   getMobileTabId,
@@ -14,9 +15,20 @@ interface WorkspacePanelsProps {
   code: ReactNode;
   stats: ReactNode;
   history: ReactNode;
-  /** The visualization, shown under every tab. */
+  /** Small screens: keeps Pause and Stop in reach on the other tabs. */
+  run?: {
+    active: boolean;
+    isPaused: boolean;
+    canPause: boolean;
+    onTogglePause: () => void;
+    onStop: () => void;
+  };
+  /** The visualization: above the tabs on small screens, else below. */
   children: ReactNode;
 }
+
+const RUN_BUTTON =
+  'flex flex-1 items-center justify-center gap-2 rounded-lg text-sm font-bold uppercase touch-target disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400';
 
 const panelProps = (tab: MobileTabId) => ({
   role: 'tabpanel',
@@ -29,29 +41,57 @@ export const WorkspacePanels = ({
   code,
   stats,
   history,
+  run,
   children,
 }: WorkspacePanelsProps) => {
   const [activeTab, setActiveTab] = useState<MobileTabId>('controls');
   const panels = { code, stats, history };
+  // The controls tab has its own buttons
+  const showRunBar = run?.active === true && activeTab !== 'controls';
 
   return (
-    <>
+    <div
+      className={`flex-1 flex flex-col lg:block overflow-y-auto lg:overflow-visible ${showRunBar ? 'pb-20 lg:pb-0' : ''}`}
+    >
       <MobileTabs activeTab={activeTab} onChange={setActiveTab} />
-      <div className="flex-1 overflow-y-auto lg:overflow-visible">
-        {/* Stays mounted: always shown on large screens and keeps its state */}
-        <div
-          {...panelProps('controls')}
-          className={`p-4 lg:p-0 ${activeTab === 'controls' ? '' : 'hidden lg:block'}`}
-        >
-          {controls}
-        </div>
-        {activeTab !== 'controls' && (
-          <div {...panelProps(activeTab)} className="p-4 lg:hidden">
-            {panels[activeTab]}
-          </div>
-        )}
-        <div className="flex-1 p-4 lg:p-6 lg:mt-auto">{children}</div>
+      {/* Stays mounted: always shown on large screens and keeps its state */}
+      <div
+        {...panelProps('controls')}
+        className={`p-4 lg:p-0 ${activeTab === 'controls' ? '' : 'hidden lg:block'}`}
+      >
+        {controls}
       </div>
-    </>
+      {activeTab !== 'controls' && (
+        <div {...panelProps(activeTab)} className="p-4 lg:hidden">
+          {panels[activeTab]}
+        </div>
+      )}
+      <div className="order-first lg:order-none p-4 lg:p-6">{children}</div>
+      {showRunBar && (
+        <div className="fixed inset-x-0 bottom-0 z-30 flex gap-2 p-3 bg-surface-900 border-t border-surface-800 lg:hidden">
+          <button
+            type="button"
+            onClick={run.onTogglePause}
+            disabled={!run.canPause}
+            className={`${RUN_BUTTON} ${run.isPaused ? 'bg-amber-500 text-surface-950' : 'bg-surface-700 text-surface-200'}`}
+          >
+            {run.isPaused ? (
+              <Play size={16} aria-hidden="true" />
+            ) : (
+              <Pause size={16} aria-hidden="true" />
+            )}
+            {run.isPaused ? 'Resume' : 'Pause'}
+          </button>
+          <button
+            type="button"
+            onClick={run.onStop}
+            className={`${RUN_BUTTON} bg-error-500 text-surface-950`}
+          >
+            <Square size={16} aria-hidden="true" />
+            Stop
+          </button>
+        </div>
+      )}
+    </div>
   );
 };

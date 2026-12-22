@@ -45,7 +45,7 @@ export function LayoutWrapper({ title, subtitle, sidebar, main, children }: Layo
   }, [isMobileSheetOpen]);
 
   return (
-    <div className="flex min-h-screen bg-surface-950 text-surface-100">
+    <div className="flex min-h-screen lg:h-dvh lg:min-h-0 lg:overflow-hidden bg-surface-950 text-surface-100">
       <AnimatePresence>
         {isMobileSheetOpen && (
           <motion.div
@@ -94,16 +94,16 @@ export function LayoutWrapper({ title, subtitle, sidebar, main, children }: Layo
       <aside
         inert={!isSidebarOpen || isMobileSheetOpen}
         className={`
-          hidden lg:flex flex-col bg-surface-900/50 border-r border-surface-800 transition-all duration-300 ease-in-out
+          hidden lg:flex flex-col min-h-0 bg-surface-900/50 border-r border-surface-800 transition-all duration-300 ease-in-out
           ${isSidebarOpen ? 'w-80' : 'w-0 overflow-hidden'}
         `}
       >
-        <div className={`w-80 flex flex-col h-full overflow-y-auto custom-scrollbar ${isSidebarOpen ? 'opacity-100' : 'opacity-0'}`}>
+        <div className={`w-80 flex flex-col h-full overflow-y-auto p-4 custom-scrollbar ${isSidebarOpen ? 'opacity-100' : 'opacity-0'}`}>
           {sidebar}
         </div>
       </aside>
 
-      <main inert={isMobileSheetOpen} className="flex-1 flex flex-col min-w-0">
+      <main inert={isMobileSheetOpen} className="relative flex-1 flex flex-col min-w-0 lg:min-h-0 lg:pl-8">
         <header className="lg:hidden flex items-center gap-3 p-4 border-b border-surface-800 bg-surface-950/80 backdrop-blur">
           <button
             ref={menuButtonRef}
@@ -118,7 +118,7 @@ export function LayoutWrapper({ title, subtitle, sidebar, main, children }: Layo
           </button>
           <div>
             <h1 className="text-lg font-bold text-surface-100">{title}</h1>
-            <p className="text-xs text-surface-500 uppercase tracking-wider">{subtitle}</p>
+            <p className="text-xs text-surface-400 uppercase tracking-wider">{subtitle}</p>
           </div>
         </header>
 
@@ -126,11 +126,10 @@ export function LayoutWrapper({ title, subtitle, sidebar, main, children }: Layo
           type="button"
           onClick={() => setIsSidebarOpen(!isSidebarOpen)}
           className={`
-            hidden lg:flex absolute top-4 z-10 items-center justify-center w-8 h-12
+            hidden lg:flex absolute top-4 left-0 z-10 items-center justify-center w-8 h-12
             bg-surface-800 border-y border-r border-surface-700 rounded-r-xl
             text-surface-400 hover:text-surface-100 hover:bg-surface-700
-            transition-all duration-300
-            ${isSidebarOpen ? 'left-80' : 'left-0'}
+            transition-colors
           `}
           aria-label={isSidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
           aria-expanded={isSidebarOpen}
@@ -138,7 +137,7 @@ export function LayoutWrapper({ title, subtitle, sidebar, main, children }: Layo
           <ChevronLeft size={16} className={`transition-transform ${isSidebarOpen ? '' : 'rotate-180'}`} />
         </button>
 
-        <div className="flex-1 flex flex-col overflow-hidden">
+        <div className="flex-1 flex flex-col min-h-0 overflow-hidden lg:overflow-y-auto lg:[&>*]:h-auto lg:[&>*]:min-h-full lg:[&>*]:shrink-0">
           {main}
         </div>
       </main>

@@ -6,6 +6,9 @@ import {
   dijkstraTraceCode, aStarTraceCode, greedyTraceCode, bfsTraceCode, dfsTraceCode 
 } from '@/hooks/algorithms/pathfindingAlgorithms';
 
+const marksPath = (step: PathfindingStep, row: number, col: number) =>
+  step.cells?.some((c) => c.row === row && c.col === col && c.isPath) ?? false;
+
 describe('Pathfinding Algorithms', () => {
   const createTestGrid = (width: number, height: number) => {
     const grid: PathfindingNode[][] = [];
@@ -28,12 +31,9 @@ describe('Pathfinding Algorithms', () => {
       let pathFound = false;
       
       for await (const step of dijkstra({ grid, startNode, endNode, options: {} })) {
-        if (step.grid) {
-          const endNodeState = step.grid[4][4];
-          if (endNodeState.isPath) {
-            pathFound = true;
-            break;
-          }
+        if (marksPath(step, 4, 4)) {
+          pathFound = true;
+          break;
         }
       }
       
@@ -53,12 +53,9 @@ describe('Pathfinding Algorithms', () => {
       let pathFound = false;
       
       for await (const step of dijkstra({ grid, startNode, endNode, options: {} })) {
-        if (step.grid) {
-          const endNodeState = step.grid[4][4];
-          if (endNodeState.isPath) {
-            pathFound = true;
-            break;
-          }
+        if (marksPath(step, 4, 4)) {
+          pathFound = true;
+          break;
         }
       }
       
@@ -100,12 +97,9 @@ describe('Pathfinding Algorithms', () => {
         endNode, 
         options: { heuristic: 'Manhattan' } 
       })) {
-        if (step.grid) {
-          const endNodeState = step.grid[4][4];
-          if (endNodeState.isPath) {
-            pathFound = true;
-            break;
-          }
+        if (marksPath(step, 4, 4)) {
+          pathFound = true;
+          break;
         }
       }
       
@@ -125,12 +119,9 @@ describe('Pathfinding Algorithms', () => {
         endNode, 
         options: { heuristic: 'Euclidean' } 
       })) {
-        if (step.grid) {
-          const endNodeState = step.grid[4][4];
-          if (endNodeState.isPath) {
-            pathFound = true;
-            break;
-          }
+        if (marksPath(step, 4, 4)) {
+          pathFound = true;
+          break;
         }
       }
       
@@ -147,12 +138,9 @@ describe('Pathfinding Algorithms', () => {
       let pathFound = false;
       
       for await (const step of bfs({ grid, startNode, endNode, options: {} })) {
-        if (step.grid) {
-          const endNodeState = step.grid[4][4];
-          if (endNodeState.isPath) {
-            pathFound = true;
-            break;
-          }
+        if (marksPath(step, 4, 4)) {
+          pathFound = true;
+          break;
         }
       }
       
@@ -212,12 +200,9 @@ describe('Pathfinding Algorithms', () => {
         endNode, 
         options: { heuristic: 'Manhattan' } 
       })) {
-        if (step.grid) {
-          const endNodeState = step.grid[4][4];
-          if (endNodeState.isPath) {
-            pathFound = true;
-            break;
-          }
+        if (marksPath(step, 4, 4)) {
+          pathFound = true;
+          break;
         }
       }
       
@@ -313,11 +298,13 @@ describe('Pathfinding step contract', () => {
     ],
     BFS: [
       ['queueSize', /queue\.shift/],
+      ['status', /curr\.visited = true/],
       ['neighborsEnqueued', /for \(const neighbor/],
       ['pathLength', /return backtrace/],
     ],
     DFS: [
       ['status', /visited = true/],
+      ['stackSize', /stack\.(pop|push)/],
       ['pathLength', /return backtrace/],
     ],
   };
@@ -333,10 +320,6 @@ describe('Pathfinding step contract', () => {
         for (const step of matching) {
           expect(lines[step.line - 1]).toMatch(pattern);
         }
-      }
-      if (name === 'DFS') {
-        expect(lines[3]).toMatch(/stack\.pop/);
-        expect(lines[7]).toMatch(/stack\.push/);
       }
     });
 
@@ -356,6 +339,23 @@ describe('Pathfinding step contract', () => {
       expect(lines[last.line - 1]).toContain('return null');
       expect(steps.length).toBeLessThan(10);
     });
+  });
+
+  it.each(runners)('$name yields only changed cells', async ({ gen }) => {
+    const steps = await run(gen, makeGrid(5));
+    for (const step of steps) {
+      expect(step).not.toHaveProperty('grid');
+      expect(step.cells?.length ?? 1).toBe(1);
+    }
+  });
+
+  it('BFS counts a cell as visited when it is dequeued', async () => {
+    const steps = await run(bfs, makeGrid(5));
+    const visited = steps.flatMap((s) => s.cells ?? []).filter((c) => c.isVisited);
+    const dequeued = steps.filter((s) => 'queueSize' in s.variables);
+    expect(visited[0]).toEqual({ row: 0, col: 0, isVisited: true });
+    // Every dequeued cell but the end one
+    expect(visited).toHaveLength(dequeued.length - 1);
   });
 
   it.each(['Manhattan', 'Euclidean'] as const)(

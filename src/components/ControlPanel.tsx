@@ -1,6 +1,13 @@
 'use client';
 
-import { useState, useRef, useEffect, useId } from 'react';
+import {
+  useState,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  useCallback,
+  useId,
+} from 'react';
 import type { FormEvent } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -34,10 +41,8 @@ interface ControlPanelProps {
   targetValue?: number;
   viewMode?: 'Grid' | 'Tree';
   brush?: 'Wall' | 'Mud';
-  treeMode?: 'BST' | 'Balanced' | 'Complete';
   onBrushChange?: (brush: 'Wall' | 'Mud') => void;
   onGenerateMaze?: () => void;
-  onTreeModeChange?: (mode: 'BST' | 'Balanced' | 'Complete') => void;
   onTargetChange?: (val: number) => void;
   onSpeedChange: (speed: number) => void;
   onSizeChange: (size: number) => void;
@@ -49,8 +54,14 @@ interface ControlPanelProps {
     pattern: 'nearly' | 'reversed' | 'sorted' | 'few-unique',
   ) => void;
   onManualUpdate: (input: string) => void;
-  onQuickBenchmark: () => void;
-  onVisualRun: () => void;
+  onQuickBenchmark?: () => void;
+  onVisualRun?: () => void;
+  /** Hides the "Compare Algorithms" menu. */
+  hideBenchmark?: boolean;
+  /** Hides the "Few Unique" pattern. */
+  hideFewUnique?: boolean;
+  /** Defaults to true whenever there is a run to pause. */
+  canPause?: boolean;
   onExecute: () => void;
   onStop: () => void;
   onTogglePause: () => void;
@@ -64,6 +75,11 @@ const FOCUS_RING =
 
 const MAX_MANUAL_ITEMS = 200;
 const MAX_MANUAL_VALUE = 999;
+
+// Elements that use keys themselves, so shortcuts leave them alone
+const KEY_OWNERS =
+  'input, select, textarea, a, [contenteditable="true"], [role="grid"], [role="tab"], [role="dialog"], dialog, [role="menu"], [tabindex]:not([tabindex="-1"])';
+const OVERLAYS = 'dialog[open], [role="dialog"], [role="menu"]';
 
 const validateManualInput = (input: string): string | null => {
   const message = `Enter 1-${MAX_MANUAL_ITEMS} whole numbers from 0 to ${MAX_MANUAL_VALUE}, e.g. [5, 3, 8]`;
@@ -158,6 +174,9 @@ export const ControlPanel = ({
   onStop,
   onTogglePause,
   onStartStepByStep,
+  hideBenchmark = false,
+  hideFewUnique = false,
+  canPause: canPauseProp,
 }: ControlPanelProps) => {
   const [expandedSections, setExpandedSections] = useState<Set<SectionKey>>(
     new Set(['playback']),
@@ -183,6 +202,58 @@ export const ControlPanel = ({
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const isLocked = hasGenerator || isBenchmarking;
+  // Between the runs of a comparison there is nothing to pause by default
+  const canPause = canPauseProp ?? !(isBenchmarking && !hasGenerator);
+  const actionsRef = useRef<HTMLDivElement>(null);
+  /** Set when the focused control is about to disappear. */
+  const focusLostRef = useRef(false);
+
+  // The ref cleanup runs before the button leaves the page
+  const trackFocus = useCallback((node: HTMLButtonElement | null) => {
+    if (!node) return;
+    return () => {
+      if (document.activeElement === node) focusLostRef.current = true;
+    };
+  }, []);
+
+  // Start and Pause/Stop replace each other, so focus is moved by hand
+  useLayoutEffect(() => {
+    if (!focusLostRef.current) return;
+    focusLostRef.current = false;
+    actionsRef.current
+      ?.querySelector<HTMLButtonElement>('[data-autofocus]:not(:disabled)')
+      ?.focus();
+  }, [isLocked]);
+
+  useEffect(() => {
+    const handleShortcut = (event: KeyboardEvent) => {
+      const { key, target } = event;
+      if (event.defaultPrevented || event.repeat) return;
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+        return;
+      if (target instanceof Element && target.closest(KEY_OWNERS)) return;
+      if (showBenchmarkMenu || document.querySelector(OVERLAYS)) return;
+
+      let action: (() => void) | undefined;
+      if (key === ' ') {
+        // A focused button already reacts to Space
+        if (target instanceof Element && target.closest('button')) return;
+        if (!isLocked) action = onExecute;
+        else if (canPause) action = onTogglePause;
+      } else if (key === 'Escape') {
+        if (isLocked) action = onStop;
+      } else if (hasGenerator && isPaused && !isBenchmarking) {
+        if (key === 'ArrowLeft') action = onStepBack;
+        if (key === 'ArrowRight') action = onStepForward;
+      }
+      if (!action) return;
+      event.preventDefault();
+      action();
+    };
+
+    window.addEventListener('keydown', handleShortcut);
+    return () => window.removeEventListener('keydown', handleShortcut);
+  });
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -197,6 +268,7 @@ export const ControlPanel = ({
     if (!showBenchmarkMenu) return;
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      event.preventDefault();
       setShowBenchmarkMenu(false);
       menuTriggerRef.current?.focus();
     };
@@ -244,7 +316,7 @@ export const ControlPanel = ({
           isExpanded={expandedSections.has('playback')}
           onToggle={toggleSection}
         />
-        <AnimatePresence>
+        <AnimatePresence initial={false}>
           {expandedSections.has('playback') && (
             <motion.div
               initial={{ height: 0, opacity: 0 }}
@@ -307,17 +379,17 @@ export const ControlPanel = ({
                 {/* Speed Control */}
                 <div className="flex-1 flex items-center gap-3 px-4 py-2 bg-surface-800/50 rounded-lg border border-surface-700/50">
                   <span className="text-xs text-surface-400 uppercase tracking-wide">
-                    Speed
+                    Delay
                   </span>
                   <input
                     type="range"
                     min="1"
                     max="1000"
                     step="1"
-                    aria-label="Speed (delay per step)"
+                    aria-label="Delay per step"
                     aria-valuetext={`${speed} milliseconds`}
                     value={speed}
-                    disabled={isLocked && !isPaused}
+                    disabled={isBenchmarking}
                     onChange={(e) => onSpeedChange(Number(e.target.value))}
                     className="flex-1 accent-primary-500 h-1.5 cursor-pointer disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
                   />
@@ -327,11 +399,13 @@ export const ControlPanel = ({
                 </div>
 
                 {/* Main Action Buttons */}
-                <div className="flex items-center gap-2">
+                <div ref={actionsRef} className="flex items-center gap-2">
                   {!hasGenerator && !isBenchmarking ? (
                     <>
                       <button
-                    type="button"
+                        key="step"
+                        ref={trackFocus}
+                        type="button"
                         onClick={onStartStepByStep}
                         className="px-4 py-2 rounded-lg border border-emerald-700 text-emerald-400 hover:bg-emerald-900/20 transition-colors touch-target focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
                       >
@@ -340,7 +414,10 @@ export const ControlPanel = ({
                         </span>
                       </button>
                       <button
-                    type="button"
+                        key="start"
+                        ref={trackFocus}
+                        data-autofocus
+                        type="button"
                         onClick={onExecute}
                         className="flex items-center gap-2 px-6 py-2 rounded-lg bg-primary-500 hover:bg-primary-400 transition-colors touch-target focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
                       >
@@ -353,9 +430,13 @@ export const ControlPanel = ({
                   ) : (
                     <>
                       <button
-                    type="button"
+                        key="pause"
+                        ref={trackFocus}
+                        data-autofocus
+                        type="button"
                         onClick={onTogglePause}
-                        className={`focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400 flex items-center gap-2 px-4 py-2 rounded-lg font-bold uppercase text-sm transition-all touch-target ${
+                        disabled={!canPause}
+                        className={`disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400 flex items-center gap-2 px-4 py-2 rounded-lg font-bold uppercase text-sm transition-all touch-target ${
                           isPaused
                             ? 'bg-amber-500 text-surface-950'
                             : 'bg-surface-700 text-surface-200'
@@ -374,7 +455,10 @@ export const ControlPanel = ({
                         )}
                       </button>
                       <button
-                    type="button"
+                        key="stop"
+                        ref={trackFocus}
+                        data-autofocus
+                        type="button"
                         onClick={onStop}
                         className="flex items-center gap-2 px-4 py-2 rounded-lg bg-error-500 hover:bg-error-400 transition-colors touch-target focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
                       >
@@ -387,6 +471,9 @@ export const ControlPanel = ({
                   )}
                 </div>
               </div>
+              <p className="hidden lg:block px-4 pb-3 -mt-2 text-[10px] text-surface-400">
+                Space: start or pause · ← →: step when paused · Esc: stop
+              </p>
             </motion.div>
           )}
         </AnimatePresence>
@@ -402,7 +489,7 @@ export const ControlPanel = ({
           isExpanded={expandedSections.has('data')}
           onToggle={toggleSection}
         />
-        <AnimatePresence>
+        <AnimatePresence initial={false}>
           {expandedSections.has('data') && (
             <motion.div
               initial={{ height: 0, opacity: 0 }}
@@ -435,7 +522,7 @@ export const ControlPanel = ({
                       step={1}
                       disabled={isLocked}
                       onChange={(e) => onSizeChange(Number(e.target.value))}
-                      className={`w-full accent-primary-500 h-2 cursor-pointer disabled:opacity-30 ${FOCUS_RING}`}
+                      className={`w-full accent-primary-500 h-11 lg:h-2 cursor-pointer disabled:opacity-30 ${FOCUS_RING}`}
                     />
                   </div>
                 )}
@@ -536,7 +623,7 @@ export const ControlPanel = ({
           isExpanded={expandedSections.has('advanced')}
           onToggle={toggleSection}
         />
-        <AnimatePresence>
+        <AnimatePresence initial={false}>
           {expandedSections.has('advanced') && (
             <motion.div
               initial={{ height: 0, opacity: 0 }}
@@ -548,72 +635,76 @@ export const ControlPanel = ({
             >
               <div className="p-4 space-y-4">
                 {/* Benchmark Menu */}
-                <div className="relative" ref={menuRef}>
-                  <button
-                    type="button"
-                    ref={menuTriggerRef}
-                    aria-expanded={showBenchmarkMenu}
-                    onClick={() => {
-                      closeAll();
-                      setShowBenchmarkMenu(!showBenchmarkMenu);
-                    }}
-                    disabled={isLocked}
-                    className="w-full flex items-center justify-center gap-2 py-3 rounded-lg border border-indigo-500/50 text-indigo-400 hover:bg-indigo-900/20 disabled:opacity-30 transition-colors touch-target focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
-                  >
-                    <BarChart3 size={16} />
-                    <span className="text-sm font-bold uppercase">
-                      Compare Algorithms
-                    </span>
-                  </button>
-                  <AnimatePresence>
-                    {showBenchmarkMenu && (
-                      <motion.div
-                        initial={{ opacity: 0, y: -10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -10 }}
-                        // Added z-[110] and shifted it upwards/sideways if needed
-                        className="absolute bottom-full left-0 right-0 mb-2 bg-surface-800 border border-surface-700 rounded-xl shadow-2xl overflow-hidden z-[110] min-w-[240px]"
-                      >
-                        <button
-                    type="button"
-                          onClick={() => {
-                            onQuickBenchmark();
-                            setShowBenchmarkMenu(false);
-                          }}
-                          className="w-full flex items-center gap-3 px-4 py-3 hover:bg-surface-700 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
+                {!hideBenchmark && (
+                  <div className="relative" ref={menuRef}>
+                    <button
+                      type="button"
+                      ref={menuTriggerRef}
+                      aria-expanded={showBenchmarkMenu}
+                      onClick={() => {
+                        closeAll();
+                        setShowBenchmarkMenu(!showBenchmarkMenu);
+                      }}
+                      disabled={isLocked}
+                      className="w-full flex items-center justify-center gap-2 py-3 rounded-lg border border-indigo-500/50 text-indigo-400 hover:bg-indigo-900/20 disabled:opacity-30 transition-colors touch-target focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
+                    >
+                      <BarChart3 size={16} />
+                      <span className="text-sm font-bold uppercase">
+                        Compare Algorithms
+                      </span>
+                    </button>
+                    <AnimatePresence>
+                      {showBenchmarkMenu && (
+                        <motion.div
+                          initial={{ opacity: 0, y: -10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -10 }}
+                          // Added z-[110] and shifted it upwards/sideways if needed
+                          className="absolute bottom-full left-0 right-0 mb-2 bg-surface-800 border border-surface-700 rounded-xl shadow-2xl overflow-hidden z-[110] min-w-[240px]"
                         >
-                          <Zap size={16} className="text-amber-400" />
-                          <div className="text-left">
-                            <span className="text-sm font-bold text-surface-200 block">
-                              Quick Comparison
-                            </span>
-                            <span className="text-xs text-surface-400">
-                              Run without visualization
-                            </span>
-                          </div>
-                        </button>
-                        <button
-                    type="button"
-                          onClick={() => {
-                            onVisualRun();
-                            setShowBenchmarkMenu(false);
-                          }}
-                          className="w-full flex items-center gap-3 px-4 py-3 hover:bg-surface-700 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
-                        >
-                          <Eye size={16} className="text-primary-400" />
-                          <div className="text-left">
-                            <span className="text-sm font-bold text-surface-200 block">
-                              Visual Comparison
-                            </span>
-                            <span className="text-xs text-surface-400">
-                              Watch algorithms compete
-                            </span>
-                          </div>
-                        </button>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
+                          <button
+                      type="button"
+                            onClick={() => {
+                              focusLostRef.current = true;
+                              onQuickBenchmark?.();
+                              setShowBenchmarkMenu(false);
+                            }}
+                            className="w-full flex items-center gap-3 px-4 py-3 hover:bg-surface-700 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
+                          >
+                            <Zap size={16} className="text-amber-400" />
+                            <div className="text-left">
+                              <span className="text-sm font-bold text-surface-200 block">
+                                Quick Comparison
+                              </span>
+                              <span className="text-xs text-surface-400">
+                                Run without visualization
+                              </span>
+                            </div>
+                          </button>
+                          <button
+                      type="button"
+                            onClick={() => {
+                              focusLostRef.current = true;
+                              onVisualRun?.();
+                              setShowBenchmarkMenu(false);
+                            }}
+                            className="w-full flex items-center gap-3 px-4 py-3 hover:bg-surface-700 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
+                          >
+                            <Eye size={16} className="text-primary-400" />
+                            <div className="text-left">
+                              <span className="text-sm font-bold text-surface-200 block">
+                                Visual Comparison
+                              </span>
+                              <span className="text-xs text-surface-400">
+                                Watch algorithms compete
+                              </span>
+                            </div>
+                          </button>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                )}
 
                 {/* Manual Input for Arrays */}
                 {viewMode !== 'Grid' && (
@@ -651,7 +742,7 @@ export const ControlPanel = ({
                       <button
                         type="submit"
                         disabled={isLocked}
-                        className="px-4 py-2 rounded-lg bg-primary-600 hover:bg-primary-500 disabled:opacity-30 transition-colors touch-target focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
+                        className="px-4 py-2 rounded-lg bg-primary-700 hover:bg-primary-800 disabled:opacity-30 transition-colors touch-target focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
                       >
                         <span className="text-sm font-bold text-white uppercase">
                           Set
@@ -689,7 +780,11 @@ export const ControlPanel = ({
                         { key: 'reversed', label: 'Reversed' },
                         { key: 'nearly', label: 'Nearly Sorted' },
                         { key: 'few-unique', label: 'Few Unique' },
-                      ].map((pattern) => (
+                      ]
+                        .filter(
+                          (p) => !hideFewUnique || p.key !== 'few-unique',
+                        )
+                        .map((pattern) => (
                         <button
                     type="button"
                           key={pattern.key}

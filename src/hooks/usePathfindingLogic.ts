@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import {
   dijkstra,
   aStar,
@@ -20,6 +20,8 @@ import {
   PathfindingInput,
   PathfindingStep,
   PathfindingOptions,
+  pathfindingAlgorithms,
+  pathfindingHeuristics,
 } from '@/hooks/algorithms/pathfindingAlgorithms';
 import { RawBenchmarkData } from '@/components/BenchmarkModal';
 import { LogItem } from '@/components/TelemetryLog';
@@ -37,6 +39,44 @@ export function usePathfindingLogic() {
     [],
   );
 
+  // The choice is kept in the URL, so it survives a reload and can be shared
+  useEffect(() => {
+    // Deferred: the server render cannot know the URL
+    queueMicrotask(() => {
+      const params = new URLSearchParams(window.location.search);
+      const savedAlgo = pathfindingAlgorithms.find(
+        (a) => a === params.get('algo'),
+      );
+      const savedHeuristic = pathfindingHeuristics.find(
+        (h) => h === params.get('h'),
+      );
+      if (savedAlgo) setAlgorithm(savedAlgo);
+      if (savedHeuristic) setHeuristic(savedHeuristic);
+    });
+  }, []);
+
+  const writeParam = useCallback((key: 'algo' | 'h', value: string) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set(key, value);
+    window.history.replaceState(null, '', url);
+  }, []);
+
+  // Choices made by the user. Benchmarks use the plain setters.
+  const selectAlgorithm = useCallback(
+    (next: PathfindingAlgorithmType) => {
+      setAlgorithm(next);
+      writeParam('algo', next);
+    },
+    [writeParam],
+  );
+  const selectHeuristic = useCallback(
+    (next: PathfindingHeuristicType) => {
+      setHeuristic(next);
+      writeParam('h', next);
+    },
+    [writeParam],
+  );
+
   const getAlgoData = useCallback((type: PathfindingAlgorithmType) => {
     return createAlgoData(type);
   }, []);
@@ -44,8 +84,10 @@ export function usePathfindingLogic() {
   return {
     algorithm,
     setAlgorithm,
+    selectAlgorithm,
     heuristic,
     setHeuristic,
+    selectHeuristic,
     brush,
     setBrush,
     isBenchmarking,

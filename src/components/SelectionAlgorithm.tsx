@@ -2,12 +2,11 @@
 
 import { AllAlgorithmTypes } from '@/hooks/algorithms/general';
 import { useId } from 'react';
-import type { Dispatch, SetStateAction } from 'react';
 import { ChevronDown, Layers } from 'lucide-react';
 
 interface SelectionAlgorithmProps<T extends AllAlgorithmTypes> {
   algorithm: T;
-  setAlgorithm: Dispatch<SetStateAction<T>>;
+  setAlgorithm: (next: T) => void;
   algorithmOptions: T[];
   hasGenerator: boolean;
   isBenchmarking: boolean;

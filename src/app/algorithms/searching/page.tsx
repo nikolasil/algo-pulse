@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { SetStateAction } from 'react';
 import { searchAlgorithms } from '@/hooks/algorithms/searchingAlgorithms';
 import type { SearchAlgorithmType } from '@/hooks/algorithms/searchingAlgorithms';
 import { BenchmarkModal } from '@/components/BenchmarkModal';
@@ -18,6 +17,7 @@ import { BarVisualizerContainer } from '@/components/vizualizer/BarVizualizer';
 import { WorkspacePanels } from '@/components/WorkspacePanels';
 import { timeRun, useBenchmarkToken, wait } from '@/hooks/benchmark';
 import { useAlgorithm } from '@/hooks/useAlgorithm';
+import { useBenchmarkPause } from '@/hooks/useBenchmarkPause';
 import { useAudio } from '@/hooks/useAudio';
 import { useSearchingLogic } from '@/hooks/useSearchingLogic';
 import { useStopwatch } from '@/hooks/useStopwatch';
@@ -31,13 +31,17 @@ export default function SearchingPage() {
   const [targetPick, setTargetPick] = useState(Math.random);
   const hasInitialized = useRef(false);
   const isTimedRef = useRef(false);
+  /** Announced to screen readers after a stop or a comparison. */
+  const [notice, setNotice] = useState('');
 
   const stopwatch = useStopwatch();
   const benchmark = useBenchmarkToken();
+  const comparisonPause = useBenchmarkPause();
   const { playTone, unlock, muted, toggleMute } = useAudio();
   const {
     algorithm,
     setAlgorithm,
+    selectAlgorithm: saveAlgorithm,
     isBenchmarking,
     setIsBenchmarking,
     history,
@@ -96,9 +100,9 @@ export default function SearchingPage() {
   }, [generateRandom, arraySize]);
 
   // Highlights refer to the old order, so they are cleared with the selection
-  const selectAlgorithm = (next: SetStateAction<SearchAlgorithmType>) => {
+  const selectAlgorithm = (next: SearchAlgorithmType) => {
     stopSimulation();
-    setAlgorithm(next);
+    saveAlgorithm(next);
   };
 
   const createRun = useCallback(
@@ -106,11 +110,16 @@ export default function SearchingPage() {
     [algorithm, data, target, getAlgoData],
   );
 
+  // The hook's own array may be unsorted, so pitch from the values on screen
+  const playShown = (shown: number[]) => (_: number, index: number) =>
+    playTone(shown[index]);
+
   const handleExecute = async () => {
     unlock();
+    setNotice('');
     isTimedRef.current = true;
     stopwatch.start();
-    if (!(await runSimulation(createRun(), playTone))) return;
+    if (!(await runSimulation(createRun(), playShown(data)))) return;
 
     const time = Math.round(stopwatch.pause());
     setHistory((prev) => [
@@ -120,12 +129,19 @@ export default function SearchingPage() {
         size: data.length,
         time,
         success: data.includes(target),
+        timing: 'animated',
       },
       ...prev,
     ]);
   };
 
   const handleTogglePause = async () => {
+    if (isBenchmarking) {
+      const paused = comparisonPause.toggle();
+      // The current run, if any, follows the comparison
+      if (hasGenerator && paused !== isPaused) togglePause();
+      return;
+    }
     if (!isPaused || !generatorRef.current) {
       togglePause();
       stopwatch.pause();
@@ -134,11 +150,14 @@ export default function SearchingPage() {
     unlock();
     if (isTimedRef.current) stopwatch.resume();
     // True only when this call owns the run, i.e. it was started by stepping
-    if (await runSimulation(generatorRef.current, playTone)) stopwatch.pause();
+    if (await runSimulation(generatorRef.current, playShown(data))) {
+      stopwatch.pause();
+    }
   };
 
   const handleStepStart = () => {
     unlock();
+    setNotice('');
     isTimedRef.current = false;
     stopwatch.reset();
     startStepByStep(createRun());
@@ -147,7 +166,12 @@ export default function SearchingPage() {
 
   const handleStop = () => {
     stopwatch.pause();
-    if (!benchmark.end()) stopSimulation();
+    if (benchmark.end()) {
+      setNotice('Comparison stopped.');
+      return;
+    }
+    setNotice('Search stopped.');
+    stopSimulation();
   };
 
   const runBenchmark = async (isVisual: boolean) => {
@@ -162,6 +186,9 @@ export default function SearchingPage() {
       setIsBenchmarking(false);
     });
     setIsBenchmarking(true);
+    comparisonPause.begin(isVisual);
+    setNotice('');
+    isTimedRef.current = false;
     stopSimulation();
     if (isVisual) setSpeed(0);
     const results: RawBenchmarkData[] = [];
@@ -183,7 +210,11 @@ export default function SearchingPage() {
       );
       if (time === null) return;
 
-      if (isVisual && !(await runSimulation(create(), playTone))) return;
+      await comparisonPause.waitWhilePaused(() => token.cancelled);
+      if (token.cancelled) return;
+      if (isVisual && !(await runSimulation(create(), playShown(sorted)))) {
+        return;
+      }
       results.push({
         name: algo,
         time,
@@ -194,6 +225,8 @@ export default function SearchingPage() {
     }
 
     setBenchmarkData(results);
+    const fastest = results.reduce((a, b) => (b.time < a.time ? b : a));
+    setNotice(`Comparison finished. Fastest: ${fastest.name}.`);
     setHistory((prev) => [
       ...results.map((r) => ({
         id: Date.now() + Math.random(),
@@ -201,6 +234,7 @@ export default function SearchingPage() {
         size: sorted.length,
         time: r.time,
         success: r.success,
+        timing: 'benchmark' as const,
       })),
       ...prev,
     ]);
@@ -217,6 +251,26 @@ export default function SearchingPage() {
           ? 'SEARCHING...'
           : '—';
 
+  const traceLine = getAlgoData(algorithm)
+    .algorithmTraceCode.split('\n')
+    [activeLine - 1]?.trim();
+  const compared = (comparing ?? []).map((i) => data[i]).join(' and ');
+  const caption = [
+    compared && `Comparing ${compared} with target ${target}`,
+    traceLine,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const announcement = isBenchmarking
+    ? ''
+    : status === 'done'
+      ? found !== null
+        ? `Search complete. ${target} found at index ${found}.`
+        : `Search complete. ${target} not found.`
+      : notice;
+
+  const canPause = isBenchmarking ? comparisonPause.canPause : hasGenerator;
+
   const codeViewer = (
     <CodeViewer
       data={getAlgoData(algorithm)}
@@ -230,7 +284,13 @@ export default function SearchingPage() {
       <StatCard
         label="Phase"
         value={
-          isBenchmarking ? 'BENCHMARK' : isScanning ? 'SCANNING' : 'IDLE'
+          isBenchmarking
+            ? 'BENCHMARK'
+            : isScanning
+              ? 'SCANNING'
+              : hasGenerator
+                ? 'PAUSED'
+                : 'IDLE'
         }
         highlight={isScanning}
       />
@@ -260,6 +320,9 @@ export default function SearchingPage() {
 
   const mainContent = (
     <div className="flex flex-col h-full overflow-hidden">
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
       <WorkspacePanels
         controls={
           <>
@@ -276,7 +339,8 @@ export default function SearchingPage() {
               size={arraySize}
               sizeShower={true}
               speed={speed}
-              isPaused={isPaused && !(isBenchmarking && !hasGenerator)}
+              isPaused={isBenchmarking ? comparisonPause.paused : isPaused}
+              canPause={canPause}
               isBenchmarking={isBenchmarking}
               hasGenerator={hasGenerator}
               currentArray={data}
@@ -316,6 +380,15 @@ export default function SearchingPage() {
         code={codeViewer}
         stats={<StatDashboard className="mb-4">{statCards}</StatDashboard>}
         history={<TelemetryLog history={history} />}
+        run={{
+          active: hasGenerator || isBenchmarking,
+          isPaused: isBenchmarking
+            ? comparisonPause.paused
+            : hasGenerator && isPaused,
+          canPause,
+          onTogglePause: handleTogglePause,
+          onStop: handleStop,
+        }}
       >
         {needsSorted && (
           <p className="mb-2 text-xs text-surface-400">
@@ -328,6 +401,7 @@ export default function SearchingPage() {
           comparing={comparing}
           found={found !== null ? [found] : []}
           range={range}
+          caption={caption || '\u00a0'}
           className="min-h-[200px] lg:min-h-[300px]"
         />
       </WorkspacePanels>

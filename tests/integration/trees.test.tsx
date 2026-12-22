@@ -1,0 +1,105 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import TreeTraversalPage from '@/app/structures/trees/page';
+
+const click = (name: string | RegExp) =>
+  fireEvent.click(screen.getByRole('button', { name }));
+
+const setSpeed = (ms: number) =>
+  fireEvent.change(screen.getByRole('slider', { name: /delay|speed/i }), {
+    target: { value: String(ms) },
+  });
+
+const setTree = (values: string) => {
+  click(/advanced/i);
+  const input = screen.getByLabelText('Manual Input');
+  fireEvent.change(input, { target: { value: values } });
+  fireEvent.submit(input.closest('form')!);
+};
+
+const setTarget = (value: number) =>
+  fireEvent.change(screen.getByLabelText('Target:'), {
+    target: { value: String(value) },
+  });
+
+const tree = () => screen.getByRole('img', { name: /binary search tree/i });
+
+const flush = () => act(() => new Promise((r) => setTimeout(r, 0)));
+
+const LONG = { timeout: 10000 };
+
+describe('Trees page', () => {
+  it('starts with a random tree of 15 nodes', () => {
+    render(<TreeTraversalPage />);
+    expect(screen.getAllByTestId('tree-node')).toHaveLength(15);
+  });
+
+  it('dedupes manual input and lists it in preorder', () => {
+    render(<TreeTraversalPage />);
+    setTree('[2, 3, 1, 2]');
+    expect(tree()).toHaveAccessibleName(/3 nodes.*Preorder: 2, 1, 3/);
+    expect(screen.getByLabelText('Manual Input')).toHaveValue('[2,1,3]');
+  });
+
+  it('inserts, logs the run and then deletes down to an empty tree', async () => {
+    render(<TreeTraversalPage />);
+    setTree('[5]');
+    setSpeed(1);
+    setTarget(8);
+    click('Start');
+    expect(await screen.findByText('INSERTED', {}, LONG)).toBeInTheDocument();
+    expect(tree()).toHaveAccessibleName(/Preorder: 5, 8/);
+
+    click('Delete');
+    setTarget(5);
+    click('Start');
+    expect(await screen.findByText('DELETED', {}, LONG)).toBeInTheDocument();
+
+    setTarget(8);
+    click('Start');
+    await screen.findByRole('img', { name: /empty/i }, LONG);
+  }, 20000);
+
+  it('prints a traversal', async () => {
+    render(<TreeTraversalPage />);
+    setTree('[2, 3, 1]');
+    setSpeed(1);
+    click('Post-order');
+    click('Start');
+    expect(
+      await screen.findByText('Output: 1, 3, 2', {}, LONG),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('TRAVERSED', {}, LONG)).toBeInTheDocument();
+  });
+
+  it('steps back and restores the starting tree on Stop', async () => {
+    render(<TreeTraversalPage />);
+    setTree('[5]');
+    setTarget(8);
+    click('Step');
+    for (let i = 0; i < 3; i++) {
+      await flush();
+      click('Next step');
+    }
+    await flush();
+    expect(tree()).toHaveAccessibleName(/2 nodes/);
+
+    click('Previous step');
+    expect(tree()).toHaveAccessibleName(/1 node,/);
+    click('Next step');
+    await flush();
+    click('Stop');
+
+    expect(tree()).toHaveAccessibleName(/1 node,/);
+    expect(screen.queryByText('INSERTED')).not.toBeInTheDocument();
+  });
+
+  it('refuses to grow past 31 nodes', () => {
+    render(<TreeTraversalPage />);
+    setTree(JSON.stringify(Array.from({ length: 40 }, (_, i) => i)));
+    expect(screen.getAllByTestId('tree-node')).toHaveLength(31);
+    setTarget(500);
+    click('Start');
+    expect(screen.getByRole('status')).toHaveTextContent('tree is full');
+  });
+});

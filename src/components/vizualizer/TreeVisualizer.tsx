@@ -1,317 +1,285 @@
 'use client';
 
-import React, { useMemo, useState, useRef, useEffect, useCallback } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { TreeNode } from '@/structures/treeAlgorithms';
-import { ZoomIn, ZoomOut, Maximize2, RotateCcw } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import type { PointerEvent } from 'react';
+import { Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
+import { buildTree } from '@/structures/treeAlgorithms';
+import type { TreeNode } from '@/structures/treeAlgorithms';
 
 interface TreeVisualizerProps {
-  root: TreeNode | null;
-  activeNodeId: number | null;
-  visitedNodes: number[];
+  /** The tree's values in preorder; the index props refer to this list. */
+  values: number[];
+  comparing?: number[];
+  visited?: number[];
+  found?: number | null;
+  className?: string;
 }
 
-export const TreeVisualizer: React.FC<TreeVisualizerProps> = ({
-  root,
-  activeNodeId,
-  visitedNodes,
-}) => {
+interface PlacedNode {
+  value: number;
+  x: number;
+  y: number;
+  parent: number | null;
+}
+
+const X_GAP = 34;
+const Y_GAP = 52;
+const RADIUS = 15;
+const PADDING = 30;
+// A tiny tree is shown in a box of at least this size, not blown up to fill it
+const MIN_WIDTH = 360;
+const MIN_HEIGHT = 260;
+const MIN_ZOOM = 0.5;
+const MAX_ZOOM = 6;
+
+/** x is the inorder position, so two nodes can never overlap. */
+const layoutTree = (root: TreeNode | null) => {
+  const nodes: PlacedNode[] = [];
+  let column = 0;
+  const place = (
+    node: TreeNode | null,
+    depth: number,
+    parent: number | null,
+  ) => {
+    if (!node) return;
+    place(node.left, depth + 1, node.value);
+    nodes.push({
+      value: node.value,
+      x: column++ * X_GAP,
+      y: depth * Y_GAP,
+      parent,
+    });
+    place(node.right, depth + 1, node.value);
+  };
+  place(root, 0, null);
+  return nodes;
+};
+
+const clampZoom = (zoom: number) =>
+  Math.min(Math.max(zoom, MIN_ZOOM), MAX_ZOOM);
+
+const STYLES = {
+  found: { circle: 'fill-success-500', text: 'fill-surface-950' },
+  comparing: { circle: 'fill-blue-500', text: 'fill-surface-950' },
+  visited: { circle: 'fill-indigo-600', text: 'fill-white' },
+  idle: { circle: 'fill-surface-800', text: 'fill-white' },
+};
+
+const LEGEND = [
+  { color: 'bg-blue-500', label: 'Comparing' },
+  { color: 'bg-indigo-600', label: 'Visited' },
+  { color: 'bg-success-500', label: 'Found' },
+];
+
+export const TreeVisualizer = ({
+  values,
+  comparing = [],
+  visited = [],
+  found = null,
+  className = 'h-[360px] lg:h-[clamp(300px,calc(100dvh-420px),600px)]',
+}: TreeVisualizerProps) => {
   const [zoom, setZoom] = useState(1);
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
-  const [isDragging, setIsDragging] = useState(false);
-  const [isFitMode, setIsFitMode] = useState(true);
-  const lastMousePos = useRef({ x: 0, y: 0 });
-  const containerRef = useRef<HTMLDivElement>(null);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const svgRef = useRef<SVGSVGElement>(null);
+  const dragRef = useRef<{ x: number; y: number } | null>(null);
 
-  const baseViewBox = useMemo(() => {
-    if (!root) return { minX: 0, minY: 0, width: 100, height: 100 };
+  const nodes = layoutTree(buildTree(values));
+  const byValue = new Map(nodes.map((node) => [node.value, node]));
+  // A stable DOM order keeps the CSS transitions running when nodes move
+  const sorted = [...nodes].sort((a, b) => a.value - b.value);
 
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minY = Infinity;
-    let maxY = -Infinity;
+  const contentWidth = Math.max(0, ...nodes.map((n) => n.x));
+  const contentHeight = Math.max(0, ...nodes.map((n) => n.y));
+  const fitWidth = Math.max(contentWidth + PADDING * 2, MIN_WIDTH);
+  const fitHeight = Math.max(contentHeight + PADDING * 2, MIN_HEIGHT);
+  const width = fitWidth / zoom;
+  const height = fitHeight / zoom;
+  const viewBox = [
+    contentWidth / 2 - width / 2 + pan.x,
+    contentHeight / 2 - height / 2 + pan.y,
+    width,
+    height,
+  ].join(' ');
+  const isZoomed = zoom > 1;
 
-    const traverse = (node: TreeNode) => {
-      minX = Math.min(minX, node.x);
-      maxX = Math.max(maxX, node.x);
-      minY = Math.min(minY, node.y);
-      maxY = Math.max(maxY, node.y);
-      if (node.left) traverse(node.left);
-      if (node.right) traverse(node.right);
-    };
-
-    traverse(root);
-
-    const padding = 60;
-    const width = maxX - minX + padding * 2;
-    const height = maxY - minY + padding * 2;
-
-    return {
-      minX: minX - padding,
-      minY: minY - padding,
-      width,
-      height,
-    };
-  }, [root]);
-
-  const nodeCount = useMemo(() => {
-    if (!root) return 0;
-    const count = (node: TreeNode | null): number => {
-      if (!node) return 0;
-      return 1 + count(node.left) + count(node.right);
-    };
-    return count(root);
-  }, [root]);
-
-  const currentViewBoxString = `${baseViewBox.minX + offset.x} ${
-    baseViewBox.minY + offset.y
-  } ${baseViewBox.width} ${baseViewBox.height}`;
-
-  useEffect(() => {
-    if (isFitMode && containerRef.current && root) {
-      const containerWidth = containerRef.current.offsetWidth;
-      const containerHeight = containerRef.current.offsetHeight;
-      const scaleX = containerWidth / baseViewBox.width;
-      const scaleY = containerHeight / baseViewBox.height;
-      const newZoom = Math.min(scaleX, scaleY, 1) * 0.9;
-      setZoom(newZoom);
-    }
-  }, [root, baseViewBox, isFitMode]);
-
-  const handleWheel = useCallback(
-    (e: React.WheelEvent) => {
-      if (e.ctrlKey || e.metaKey) {
-        const delta = e.deltaY > 0 ? -0.1 : 0.1;
-        setZoom((prev) => Math.min(Math.max(prev + delta, 0.3), 3));
-        setIsFitMode(false);
-      } else {
-        setOffset((prev) => ({
-          x: prev.x + e.deltaX,
-          y: prev.y + e.deltaY,
-        }));
-      }
-    },
-    [],
-  );
-
-  const handleStart = (clientX: number, clientY: number) => {
-    setIsDragging(true);
-    lastMousePos.current = { x: clientX, y: clientY };
-  };
-
-  const handleMove = (clientX: number, clientY: number) => {
-    if (!isDragging) return;
-
-    const dx = (lastMousePos.current.x - clientX) * (1 / zoom);
-    const dy = (lastMousePos.current.y - clientY) * (1 / zoom);
-
-    setOffset((prev) => ({
-      x: prev.x + dx,
-      y: prev.y + dy,
+  /** Moves the view by a distance given in screen pixels. */
+  const panBy = (dx: number, dy: number) => {
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (!rect?.width || !rect.height) return;
+    // Matches preserveAspectRatio "meet"
+    const scale = Math.min(rect.width / width, rect.height / height);
+    setPan((prev) => ({
+      x: prev.x + dx / scale,
+      y: prev.y + dy / scale,
     }));
-
-    lastMousePos.current = { x: clientX, y: clientY };
   };
 
-  const handleEnd = () => setIsDragging(false);
-
-  const handleZoomIn = () => {
-    setZoom((prev) => Math.min(prev + 0.2, 3));
-    setIsFitMode(false);
-  };
-
-  const handleZoomOut = () => {
-    setZoom((prev) => Math.max(prev - 0.2, 0.3));
-    setIsFitMode(false);
-  };
-
-  const handleReset = () => {
-    setOffset({ x: 0, y: 0 });
-    setIsFitMode(true);
-  };
-
+  // React's wheel listener is passive, so it cannot stop the page scrolling
   useEffect(() => {
-    const timeoutId = setTimeout(() => {
-      setOffset({ x: 0, y: 0 });
-    }, 0);
-    return () => clearTimeout(timeoutId);
-  }, [root]);
+    const svg = svgRef.current;
+    if (!svg) return;
+    const handleWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        setZoom((prev) => clampZoom(prev * (e.deltaY > 0 ? 0.9 : 1.1)));
+      } else if (isZoomed) {
+        e.preventDefault();
+        panBy(e.deltaX, e.deltaY);
+      }
+    };
+    svg.addEventListener('wheel', handleWheel, { passive: false });
+    return () => svg.removeEventListener('wheel', handleWheel);
+  });
 
-  const renderNodes = (node: TreeNode | null): React.ReactNode => {
-    if (!node) return null;
-
-    const isActive = activeNodeId === node.value;
-    const isVisited = visitedNodes.includes(node.value);
-
-    return (
-      <g key={node.value}>
-        {node.left && (
-          <line
-            x1={node.x}
-            y1={node.y}
-            x2={node.left.x}
-            y2={node.left.y}
-            stroke="#334155"
-            strokeWidth="1.5"
-          />
-        )}
-        {node.right && (
-          <line
-            x1={node.x}
-            y1={node.y}
-            x2={node.right.x}
-            y2={node.right.y}
-            stroke="#334155"
-            strokeWidth="1.5"
-          />
-        )}
-
-        <motion.circle
-          cx={node.x}
-          cy={node.y}
-          r="14"
-          initial={{ scale: 0 }}
-          animate={{ scale: 1 }}
-          className={`
-            transition-all duration-300 cursor-pointer
-            ${isActive ? 'fill-primary-400' : ''}
-            ${isVisited && !isActive ? 'fill-indigo-600' : ''}
-            ${!isActive && !isVisited ? 'fill-surface-800' : ''}
-          `}
-          stroke={isActive ? '#fff' : '#475569'}
-          strokeWidth="2"
-        />
-
-        <text
-          x={node.x}
-          y={node.y}
-          dy=".35em"
-          textAnchor="middle"
-          fontSize="10"
-          fontWeight="bold"
-          fill="white"
-          className="pointer-events-none select-none"
-        >
-          {node.value}
-        </text>
-
-        {renderNodes(node.left)}
-        {renderNodes(node.right)}
-      </g>
-    );
+  const handlePointerDown = (e: PointerEvent<SVGSVGElement>) => {
+    dragRef.current = { x: e.clientX, y: e.clientY };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
   };
+
+  const handlePointerMove = (e: PointerEvent<SVGSVGElement>) => {
+    const last = dragRef.current;
+    if (!last) return;
+    panBy(last.x - e.clientX, last.y - e.clientY);
+    dragRef.current = { x: e.clientX, y: e.clientY };
+  };
+
+  const handlePointerEnd = () => {
+    dragRef.current = null;
+  };
+
+  const fit = () => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  };
+
+  const stateOf = (value: number) => {
+    const index = values.indexOf(value);
+    if (found === index) return 'found';
+    if (comparing.includes(index)) return 'comparing';
+    return visited.includes(index) ? 'visited' : 'idle';
+  };
+
+  const label = values.length
+    ? `Binary search tree with ${values.length} ${
+        values.length === 1 ? 'node' : 'nodes'
+      }, height ${contentHeight / Y_GAP + 1}. Preorder: ${values.join(', ')}`
+    : 'Binary search tree, empty';
+
+  const buttonClass =
+    'p-2 rounded text-surface-300 hover:bg-surface-700 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400';
 
   return (
-    <div className="w-full h-full flex flex-col">
-      {/* Toolbar */}
-      <div className="flex items-center justify-between px-4 py-2 bg-surface-900/50 border-b border-surface-800">
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-surface-500">
-            {root ? `${nodeCount} nodes` : 'No tree'}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-1 bg-surface-800/80 px-2 py-1 rounded-lg">
+    <div
+      className={`flex flex-col overflow-hidden rounded-xl border border-surface-800 bg-surface-950/50 ${className}`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1 bg-surface-900/50 border-b border-surface-800">
+        <ul className="flex items-center gap-3">
+          {LEGEND.map((item) => (
+            <li key={item.label} className="flex items-center gap-1.5">
+              <span className={`w-2.5 h-2.5 rounded-full ${item.color}`} />
+              <span className="text-[10px] text-surface-400">{item.label}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="flex items-center gap-1">
           <button
-            onClick={handleZoomOut}
-            className="p-1.5 rounded hover:bg-surface-700 transition-colors"
-            title="Zoom Out"
+            type="button"
+            onClick={() => setZoom((prev) => clampZoom(prev / 1.25))}
+            className={buttonClass}
+            aria-label="Zoom out"
+            title="Zoom out"
           >
-            <ZoomOut size={14} className="text-surface-300" />
+            <ZoomOut size={14} />
           </button>
-
           <button
-            onClick={() => {
-              setIsFitMode(true);
-            }}
-            className={`p-1.5 rounded transition-colors ${
-              isFitMode ? 'bg-primary-500/20 text-primary-400' : 'hover:bg-surface-700 text-surface-300'
-            }`}
-            title="Fit to Screen"
+            type="button"
+            onClick={fit}
+            className={buttonClass}
+            aria-label="Fit to view"
+            title="Fit to view"
           >
             <Maximize2 size={14} />
           </button>
-
           <button
-            onClick={handleZoomIn}
-            className="p-1.5 rounded hover:bg-surface-700 transition-colors"
-            title="Zoom In"
+            type="button"
+            onClick={() => setZoom((prev) => clampZoom(prev * 1.25))}
+            className={buttonClass}
+            aria-label="Zoom in"
+            title="Zoom in"
           >
-            <ZoomIn size={14} className="text-surface-300" />
-          </button>
-
-          <div className="w-px h-4 bg-surface-700 mx-1" />
-
-          <button
-            onClick={handleReset}
-            className="p-1.5 rounded hover:bg-surface-700 transition-colors"
-            title="Reset View"
-          >
-            <RotateCcw size={14} className="text-surface-300" />
+            <ZoomIn size={14} />
           </button>
         </div>
       </div>
 
-      {/* Visualization Area */}
-      <div
-        ref={containerRef}
-        className={`
-          flex-1 relative overflow-hidden bg-surface-950/50
-          ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}
-        `}
-        onWheel={handleWheel}
-        onMouseDown={(e) => handleStart(e.clientX, e.clientY)}
-        onMouseMove={(e) => handleMove(e.clientX, e.clientY)}
-        onMouseUp={handleEnd}
-        onMouseLeave={handleEnd}
-        onTouchStart={(e) =>
-          handleStart(e.touches[0].clientX, e.touches[0].clientY)
-        }
-        onTouchMove={(e) =>
-          handleMove(e.touches[0].clientX, e.touches[0].clientY)
-        }
-        onTouchEnd={handleEnd}
+      <svg
+        ref={svgRef}
+        viewBox={viewBox}
+        preserveAspectRatio="xMidYMid meet"
+        role="img"
+        aria-label={label}
+        className={`w-full flex-1 min-h-0 select-none cursor-grab active:cursor-grabbing ${
+          isZoomed ? 'touch-none' : ''
+        }`}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
       >
-        <svg
-          viewBox={currentViewBoxString}
-          className="w-full h-full transition-transform duration-75 ease-out"
-          style={{
-            transform: `scale(${zoom})`,
-            transformOrigin: 'center center',
-          }}
-          preserveAspectRatio="xMidYMid meet"
-        >
-          <AnimatePresence>
-            {root ? (
-              renderNodes(root)
-            ) : (
+        {sorted.map((node) => {
+          const parent =
+            node.parent === null ? undefined : byValue.get(node.parent);
+          return (
+            parent && (
+              <line
+                key={node.value}
+                x1={parent.x}
+                y1={parent.y}
+                x2={node.x}
+                y2={node.y}
+                className="stroke-surface-700"
+                strokeWidth="1.5"
+              />
+            )
+          );
+        })}
+        {sorted.map((node) => {
+          const state = stateOf(node.value);
+          return (
+            <g
+              key={node.value}
+              data-testid="tree-node"
+              data-state={state}
+              style={{ transform: `translate(${node.x}px, ${node.y}px)` }}
+              className="transition-transform duration-300 motion-reduce:transition-none"
+            >
+              <circle
+                r={RADIUS}
+                className={`${STYLES[state].circle} stroke-surface-600`}
+                strokeWidth="2"
+              />
               <text
-                x={baseViewBox.minX + baseViewBox.width / 2}
-                y={baseViewBox.minY + baseViewBox.height / 2}
-                fill="#64748b"
+                dy=".35em"
                 textAnchor="middle"
-                className="text-sm font-medium"
+                fontSize="11"
+                fontWeight="bold"
+                className={STYLES[state].text}
               >
-                Awaiting Tree Data...
+                {node.value}
               </text>
-            )}
-          </AnimatePresence>
-        </svg>
-
-        {/* Legend */}
-        <div className="absolute bottom-4 left-4 flex items-center gap-3 px-3 py-1.5 bg-surface-900/80 backdrop-blur rounded-lg border border-surface-700">
-          {[
-            { color: 'bg-primary-400', label: 'Active' },
-            { color: 'bg-indigo-600', label: 'Visited' },
-            { color: 'bg-surface-800', label: 'Idle' },
-          ].map((item) => (
-            <div key={item.label} className="flex items-center gap-1.5">
-              <div className={`w-2.5 h-2.5 rounded-full ${item.color}`} />
-              <span className="text-[10px] text-surface-400">{item.label}</span>
-            </div>
-          ))}
-        </div>
-      </div>
+            </g>
+          );
+        })}
+        {values.length === 0 && (
+          <text
+            textAnchor="middle"
+            fontSize="12"
+            className="fill-surface-400"
+          >
+            The tree is empty. Insert a value to start.
+          </text>
+        )}
+      </svg>
     </div>
   );
 };

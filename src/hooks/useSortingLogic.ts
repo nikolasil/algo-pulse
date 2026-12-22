@@ -1,5 +1,5 @@
 'use client';
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import {
   bubbleSort,
   bubbleSortTraceCode,
@@ -24,6 +24,7 @@ import {
   countingSort,
   countingSortTraceCode,
   SortingAlgorithmType,
+  sortingAlgorithms,
   sortingComplexities,
   SortStep,
   SortInput,
@@ -38,6 +39,24 @@ export function useSortingLogic() {
   const [history, setHistory] = useState<LogItem[]>([]);
   const [benchmarkData, setBenchmarkData] = useState<RawBenchmarkData[]>([]);
 
+  // The choice is kept in the URL, so it survives a reload and can be shared
+  useEffect(() => {
+    // Deferred: the server render cannot know the URL
+    queueMicrotask(() => {
+      const saved = new URLSearchParams(window.location.search).get('algo');
+      const match = sortingAlgorithms.find((a) => a === saved);
+      if (match) setAlgorithm(match);
+    });
+  }, []);
+
+  /** A choice made by the user. Benchmarks use `setAlgorithm` directly. */
+  const selectAlgorithm = useCallback((next: SortingAlgorithmType) => {
+    setAlgorithm(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set('algo', next);
+    window.history.replaceState(null, '', url);
+  }, []);
+
   const getAlgoData: (type: SortingAlgorithmType) => SortingAlgoData =
     useCallback((type: SortingAlgorithmType) => {
       return createAlgoData(type);
@@ -46,6 +65,7 @@ export function useSortingLogic() {
   return {
     algorithm,
     setAlgorithm,
+    selectAlgorithm,
     isBenchmarking,
     setIsBenchmarking,
     history,

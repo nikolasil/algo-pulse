@@ -31,10 +31,8 @@ const mockProps = {
   targetValue: 42,
   viewMode: undefined,
   brush: 'Wall' as const,
-  treeMode: 'BST' as const,
   onBrushChange: vi.fn(),
   onGenerateMaze: vi.fn(),
-  onTreeModeChange: vi.fn(),
   onTargetChange: vi.fn(),
 };
 
@@ -91,10 +89,10 @@ describe('ControlPanel', () => {
     expect(mockProps.onStepBack).toHaveBeenCalled();
   });
 
-  it('should handle speed slider changes', () => {
+  it('should handle delay slider changes', () => {
     render(<ControlPanel {...mockProps} />);
     
-    const speedSlider = screen.getByRole('slider', { name: /speed/i });
+    const speedSlider = screen.getByRole('slider', { name: /delay/i });
     // Use fireEvent to change the slider value
     fireEvent.change(speedSlider, { target: { value: '75' } });
     
@@ -253,5 +251,72 @@ describe('ControlPanel', () => {
     await user.click(stepByStepButton);
     
     expect(mockProps.onStartStepByStep).toHaveBeenCalled();
+  });
+
+  it('should hide the compare menu and the Few Unique pattern on request', async () => {
+    const user = userEvent.setup();
+    render(
+      <ControlPanel
+        {...mockProps}
+        hasGenerator={false}
+        hideBenchmark
+        hideFewUnique
+      />,
+    );
+    await openAdvanced(user);
+
+    expect(screen.queryByRole('button', { name: /compare/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /few unique/i })).toBeNull();
+    expect(
+      screen.getByRole('button', { name: /reversed/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('should move focus between Start and Pause', () => {
+    const { rerender } = render(
+      <ControlPanel {...mockProps} hasGenerator={false} />,
+    );
+    screen.getByRole('button', { name: /start/i }).focus();
+
+    rerender(<ControlPanel {...mockProps} isPaused={false} />);
+    expect(screen.getByRole('button', { name: /pause/i })).toHaveFocus();
+
+    rerender(<ControlPanel {...mockProps} hasGenerator={false} />);
+    expect(screen.getByRole('button', { name: /start/i })).toHaveFocus();
+  });
+
+  it('should not offer Pause between comparison runs', () => {
+    render(
+      <ControlPanel
+        {...mockProps}
+        hasGenerator={false}
+        isBenchmarking
+        isPaused={false}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: /pause/i })).toBeDisabled();
+  });
+
+  it('should handle keyboard shortcuts but leave inputs alone', () => {
+    const onStepForward = vi.fn();
+    const onStop = vi.fn();
+    render(
+      <ControlPanel
+        {...mockProps}
+        onStepForward={onStepForward}
+        onStop={onStop}
+      />,
+    );
+
+    fireEvent.keyDown(screen.getByRole('slider', { name: /delay/i }), {
+      key: 'ArrowRight',
+    });
+    expect(onStepForward).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(onStepForward).toHaveBeenCalledTimes(1);
+    expect(onStop).toHaveBeenCalledTimes(1);
   });
 });

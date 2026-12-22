@@ -25,21 +25,21 @@ export const PathfindingComplexities: Record<
   Complexity
 > = {
   Dijkstra: {
-    best: 'O(E+V\\log V)',
-    average: 'O(E+V\\log V)',
-    worst: 'O(E+V\\log V)',
+    best: 'O(E + V log V)',
+    average: 'O(E + V log V)',
+    worst: 'O(E + V log V)',
     space: 'O(V)',
   },
   'A*': {
     best: 'O(E)',
-    average: 'O(E)',
-    worst: 'O(b^d)',
+    average: 'O(E log V)',
+    worst: 'O(E log V)',
     space: 'O(V)',
   },
   Greedy: {
     best: 'O(E)',
-    average: 'O(b^d)',
-    worst: 'O(b^d)',
+    average: 'O(E log V)',
+    worst: 'O(E log V)',
     space: 'O(V)',
   },
   BFS: {
@@ -88,20 +88,17 @@ export const pathfindingHeuristics: PathfindingHeuristicType[] = [
 ];
 export type PathfindingHeuristicType = 'Manhattan' | 'Euclidean';
 
+/** A cell whose look changed in this step. */
+export interface CellChange {
+  row: number;
+  col: number;
+  isVisited?: boolean;
+  isPath?: boolean;
+}
+
 export interface PathfindingStep {
   line: number;
-  grid?: {
-    row: number;
-    col: number;
-    isWall: boolean;
-    isMud: boolean;
-    isVisited: boolean;
-    isPath: boolean;
-    distance: number;
-    heuristic: number;
-    totalCost: number;
-    previousNode: PathfindingNode | null;
-  }[][];
+  cells?: CellChange[];
   variables: Record<string, number | string | boolean | undefined>;
 }
 
@@ -122,8 +119,9 @@ const noPathStep = (line: number): PathfindingStep => ({
   variables: { result: 'No path' },
 });
 
-const cloneGrid = (grid: PathfindingNode[][]) =>
-  grid.map((row) => row.map((node) => ({ ...node })));
+const visitedCell = ({ row, col }: PathfindingNode): CellChange[] => [
+  { row, col, isVisited: true },
+];
 
 function getNeighbors(node: PathfindingNode, grid: PathfindingNode[][]) {
   const neighbors = [];
@@ -152,7 +150,6 @@ export const createPathfindingNode = (
 });
 
 async function* reconstructPath(
-  grid: PathfindingNode[][],
   endNode: PathfindingNode,
   line: number,
   finalVars: Record<string, number | string | boolean>,
@@ -167,13 +164,14 @@ async function* reconstructPath(
   let pathLength = 0;
 
   while (current !== null) {
+    const { row, col }: PathfindingNode = current;
     current.isPath = true;
     pathLength++;
     current = current.previousNode;
 
-    // Yield the grid and the variables at every step of the path animation
+    // Yield the new path cell at every step of the path animation
     yield {
-      grid: cloneGrid(grid),
+      cells: [{ row, col, isPath: true }],
       line,
       variables: {
         ...finalVars,
@@ -223,7 +221,7 @@ export async function* dijkstra(
     };
 
     if (curr.row === endNode.row && curr.col === endNode.col) {
-      yield* reconstructPath(grid, curr, 8, {
+      yield* reconstructPath(curr, 8, {
         row: curr.row,
         col: curr.col,
       });
@@ -232,7 +230,7 @@ export async function* dijkstra(
 
     curr.isVisited = true;
     yield {
-      grid: cloneGrid(grid),
+      cells: visitedCell(curr),
       line: 9,
       variables: { row: curr.row, col: curr.col, status: 'Visiting' },
     };
@@ -297,7 +295,7 @@ export async function* aStar(
 
     if (curr.row === endNode.row && curr.col === endNode.col) {
       yield *
-        reconstructPath(grid, curr, 5, {
+        reconstructPath(curr, 5, {
           row: curr.row,
           col: curr.col,
         });
@@ -306,7 +304,7 @@ export async function* aStar(
 
     curr.isVisited = true;
     yield {
-      grid: cloneGrid(grid),
+      cells: visitedCell(curr),
       line: 6,
       variables: {
         row: curr.row,
@@ -343,12 +341,14 @@ export async function* aStar(
 // --- BFS ---
 export const bfsTraceCode = `function bfs(start, end) {
   const queue = [start];
+  start.seen = true;
   while (queue.length > 0) {
     const curr = queue.shift(); 
     if (curr === end) return backtrace(end); 
+    curr.visited = true; 
     for (const neighbor of getNeighbors(curr)) { 
-      if (!neighbor.visited) {
-        neighbor.visited = true;
+      if (!neighbor.seen) {
+        neighbor.seen = true;
         neighbor.parent = curr;
         queue.push(neighbor);
       }
@@ -360,42 +360,49 @@ export const bfsTraceCode = `function bfs(start, end) {
 export async function* bfs(input: PathfindingInput) {
   const { grid, startNode, endNode } = input;
   const queue: PathfindingNode[] = [startNode];
-  startNode.isVisited = true;
+  // Enqueued cells; they only count as visited once dequeued
+  const seen = new Set<PathfindingNode>(queue);
 
   while (queue.length > 0) {
     const curr = queue.shift()!;
     yield {
-      line: 4,
+      line: 5,
       variables: { queueSize: queue.length + 1, row: curr.row, col: curr.col },
     };
 
     if (curr.row === endNode.row && curr.col === endNode.col) {
       yield *
-        reconstructPath(grid, curr, 5, {
+        reconstructPath(curr, 6, {
           row: curr.row,
           col: curr.col,
         });
       return;
     }
 
+    curr.isVisited = true;
+    yield {
+      cells: visitedCell(curr),
+      line: 7,
+      variables: { row: curr.row, col: curr.col, status: 'Visiting' },
+    };
+
     const neighbors = getNeighbors(curr, grid);
     let added = 0;
     for (const neighbor of neighbors) {
-      if (!neighbor.isVisited) {
-        neighbor.isVisited = true;
+      if (!seen.has(neighbor)) {
+        seen.add(neighbor);
         neighbor.previousNode = curr;
         queue.push(neighbor);
         added++;
       }
     }
     yield {
-      grid: cloneGrid(grid),
-      line: 6,
+      line: 8,
       variables: { row: curr.row, col: curr.col, neighborsEnqueued: added },
     };
   }
 
-  yield noPathStep(14);
+  yield noPathStep(16);
 }
 
 // --- DFS ---
@@ -406,7 +413,12 @@ export const dfsTraceCode = `function dfs(start, end) {
     if (curr === end) return backtrace(end); 
     if (!curr.visited) {
       curr.visited = true; 
-      stack.push(...neighbors); 
+      for (const neighbor of getNeighbors(curr)) {
+        if (!neighbor.visited) {
+          neighbor.parent = curr;
+          stack.push(neighbor); 
+        }
+      }
     }
   }
   return null; // no path
@@ -425,7 +437,7 @@ export async function* dfs(input: PathfindingInput) {
 
     if (curr.row === endNode.row && curr.col === endNode.col) {
       yield *
-        reconstructPath(grid, curr, 5, {
+        reconstructPath(curr, 5, {
           row: curr.row,
           col: curr.col,
         });
@@ -435,7 +447,7 @@ export async function* dfs(input: PathfindingInput) {
     if (!curr.isVisited) {
       curr.isVisited = true;
       yield {
-        grid: cloneGrid(grid),
+        cells: visitedCell(curr),
         line: 7,
         variables: { row: curr.row, col: curr.col, status: 'Exploring Depth' },
       };
@@ -447,11 +459,11 @@ export async function* dfs(input: PathfindingInput) {
           stack.push(neighbor);
         }
       }
-      yield { line: 8, variables: { stackSize: stack.length } };
+      yield { line: 11, variables: { stackSize: stack.length } };
     }
   }
 
-  yield noPathStep(11);
+  yield noPathStep(16);
 }
 
 // --- GREEDY BEST-FIRST ---
@@ -492,7 +504,7 @@ export async function* greedyBestFirst(
 
     if (curr.row === endNode.row && curr.col === endNode.col) {
       yield *
-        reconstructPath(grid, curr, 5, {
+        reconstructPath(curr, 5, {
           row: curr.row,
           col: curr.col,
         });
@@ -501,7 +513,7 @@ export async function* greedyBestFirst(
 
     curr.isVisited = true;
     yield {
-      grid: cloneGrid(grid),
+      cells: visitedCell(curr),
       line: 6,
       variables: { row: curr.row, col: curr.col, status: 'Visiting' },
     };

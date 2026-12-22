@@ -19,7 +19,7 @@ describe('VisualizerBar', () => {
   });
 
   it.each([
-    ['idle', 'bg-surface-600/30'],
+    ['idle', 'bg-surface-500'],
     ['comparing', 'bg-error-500'],
     ['swapping', 'bg-warning-400'],
     ['pivot', 'bg-warning-400'],
@@ -78,5 +78,29 @@ describe('BarVisualizerContainer', () => {
     expect(second).not.toHaveClass('opacity-25');
     expect(third).toHaveClass('bg-warning-400');
     expect(screen.getByTestId('bar-pivot-marker')).toBeInTheDocument();
+  });
+
+  it('colours every bar when sorted, without found markers', () => {
+    render(<BarVisualizerContainer data={[2, 5, 9]} comparing={[0]} sorted />);
+    screen
+      .getAllByTestId('visualizer-bar')
+      .forEach((bar) => expect(bar).toHaveClass('bg-success-400'));
+    expect(screen.queryByTestId('bar-found-marker')).not.toBeInTheDocument();
+    expect(screen.getByRole('img')).toHaveAccessibleName(/sorted/);
+    expect(screen.getByTestId('bar-legend')).toHaveTextContent(/^Sorted$/);
+  });
+
+  it('lists only the states shown in the legend', () => {
+    render(<BarVisualizerContainer data={[5, 9, 2]} comparing={[0]} />);
+    expect(screen.getByTestId('bar-legend')).toHaveTextContent(
+      /^IdleComparing$/,
+    );
+  });
+
+  it('shows the caption outside the chart without announcing it', () => {
+    render(<BarVisualizerContainer data={[1]} caption="Pass 1" />);
+    const caption = screen.getByText('Pass 1');
+    expect(screen.getByRole('img')).not.toContainElement(caption);
+    expect(caption).not.toHaveAttribute('aria-live');
   });
 });

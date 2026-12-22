@@ -2,6 +2,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 
 const MIN_TONE_GAP_MS = 30;
+const TONE_SECONDS = 0.05;
 
 interface AudioWindow {
   AudioContext?: typeof AudioContext;
@@ -63,7 +64,7 @@ export const useAudio = () => {
   }, [unlock]);
 
   const playTone = useCallback(
-    (value: number, duration = 0.05) => {
+    (value: number) => {
       if (mutedRef.current) return;
       const now = performance.now();
       if (now - lastToneRef.current < MIN_TONE_GAP_MS) return;
@@ -90,13 +91,13 @@ export const useAudio = () => {
 
         // Smooth volume envelope to prevent clicking sounds
         gain.gain.setValueAtTime(0.1, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + duration);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + TONE_SECONDS);
 
         osc.connect(gain);
         gain.connect(ctx.destination);
 
         osc.start();
-        osc.stop(ctx.currentTime + duration);
+        osc.stop(ctx.currentTime + TONE_SECONDS);
       } catch (error) {
         console.error('Audio playback failed:', error);
       }

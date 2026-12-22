@@ -1,9 +1,10 @@
 'use client';
 import { useState, useRef, useCallback, useEffect } from 'react';
 import type { SetStateAction } from 'react';
-import type { AllStepTypes, VisualState } from './algorithms/general';
+import type { AllStepTypes, TreeStep, VisualState } from './algorithms/general';
 import type { SortStep } from './algorithms/sortingAlgorithms';
 import type {
+  CellChange,
   PathfindingStep,
   PathfindingNode,
 } from './algorithms/pathfindingAlgorithms';
@@ -27,8 +28,11 @@ interface Session {
   completed: boolean;
   stopped: boolean;
   looping: boolean;
-  onStep?: (val: number) => void;
+  onStep?: OnStep;
 }
+
+/** Called for each comparison with the value at `index` of the step's array. */
+type OnStep = (value: number, index: number) => void;
 
 const PAUSE_POLL_MS = 100;
 
@@ -39,19 +43,32 @@ const wait = (ms: number) =>
 const snapshotGrid = (grid: PathfindingNode[][]) =>
   grid.map((row) => row.map((node) => ({ ...node, previousNode: null })));
 
+/** Copies only the rows and nodes that change; the rest is shared. */
+const applyCells = (grid: PathfindingNode[][], cells: CellChange[]) => {
+  const next = [...grid];
+  for (const { row, col, ...changes } of cells) {
+    if (!next[row]?.[col]) continue;
+    if (next[row] === grid[row]) next[row] = [...grid[row]];
+    next[row][col] = { ...next[row][col], ...changes };
+  }
+  return next;
+};
+
 // Steps only carry what changed; everything else is shared with `prev`.
 const toSnapshot = (step: AllStepTypes, prev: Snapshot): Snapshot => {
   const { array, comparing, pivot, range } = step as Partial<SortStep>;
   const { found } = step as Partial<SearchStep>;
-  const { grid } = step as Partial<PathfindingStep>;
+  const { cells } = step as Partial<PathfindingStep>;
+  const { visited } = step as Partial<TreeStep>;
 
   return {
     line: step.line ?? prev.line,
     array: array ? [...array] : prev.array,
-    grid: grid ? snapshotGrid(grid) : prev.grid,
+    grid: cells ? applyCells(prev.grid ?? [], cells) : prev.grid,
     comparing: comparing ?? prev.comparing,
     compared: !!comparing?.length,
     found: found ?? prev.found,
+    visited: visited ? [...visited] : prev.visited,
     range: range ?? prev.range,
     // A new range starts a new partition, so the old pivot no longer applies.
     pivot: pivot ?? (range ? undefined : prev.pivot),
@@ -64,7 +81,7 @@ const toSnapshot = (step: AllStepTypes, prev: Snapshot): Snapshot => {
  * is already active. Lives outside the hook so that the React Compiler does not
  * treat the write as a mutation of the ref.
  */
-function claimLoop(session: Session, onStep?: (val: number) => void): boolean {
+function claimLoop(session: Session, onStep?: OnStep): boolean {
   if (onStep) session.onStep = onStep;
   if (session.looping) return false;
   session.looping = true;
@@ -92,6 +109,7 @@ export const useAlgorithm = (
   const [found, setFound] = useState<number | null>(null);
   const [range, setRange] = useState<[number, number] | null>(null);
   const [pivot, setPivot] = useState<number | null>(null);
+  const [visited, setVisited] = useState<number[]>([]);
   const [variables, setVariables] = useState<
     Record<string, number | string | boolean | undefined>
   >({});
@@ -107,6 +125,7 @@ export const useAlgorithm = (
     setFound(null);
     setRange(null);
     setPivot(null);
+    setVisited([]);
   }, []);
 
   const updateArray = useCallback(
@@ -261,6 +280,7 @@ export const useAlgorithm = (
     setFound(state.found ?? null);
     setRange(state.range ?? null);
     setPivot(state.pivot ?? null);
+    setVisited(state.visited ?? []);
   }, []);
 
   const atEnd = useCallback(
@@ -327,7 +347,7 @@ export const useAlgorithm = (
   const runSimulation = useCallback(
     async <T extends AllStepTypes>(
       algoGenerator: AsyncGenerator<T>,
-      onStep?: (val: number) => void,
+      onStep?: OnStep,
     ): Promise<boolean> => {
       const current = sessionRef.current;
       const session =
@@ -347,9 +367,10 @@ export const useAlgorithm = (
             const state = moveCursor(session, 1);
             applySnapshot(state);
             const index = state.compared ? state.comparing?.[0] : undefined;
-            const val =
-              index === undefined ? undefined : state.array?.[index];
-            if (val !== undefined) session.onStep?.(val);
+            if (index !== undefined) {
+              const val = state.array?.[index];
+              if (val !== undefined) session.onStep?.(val, index);
+            }
             await wait(speedRef.current);
           } else if (session.exhausted) {
             complete(session);
@@ -405,6 +426,7 @@ export const useAlgorithm = (
     found,
     range,
     pivot,
+    visited,
     status,
     isPaused,
     hasGenerator,

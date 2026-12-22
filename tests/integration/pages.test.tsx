@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import PathfindingPage from '@/app/algorithms/pathfinding/page';
 import SearchingPage from '@/app/algorithms/searching/page';
 import SortingPage from '@/app/algorithms/sorting/page';
@@ -8,7 +8,7 @@ const click = (name: string | RegExp) =>
   fireEvent.click(screen.getByRole('button', { name }));
 
 const setSpeed = (ms: number) =>
-  fireEvent.change(screen.getByRole('slider', { name: /speed/i }), {
+  fireEvent.change(screen.getByRole('slider', { name: /delay/i }), {
     target: { value: String(ms) },
   });
 
@@ -28,6 +28,8 @@ const heights = () =>
   screen.getAllByTestId('visualizer-bar').map((bar) => bar.style.height);
 
 const LONG = { timeout: 10000 };
+
+beforeEach(() => window.history.replaceState(null, '', '/'));
 
 describe('Sorting page', () => {
   it('sorts the array and logs the finished run once', async () => {
@@ -73,6 +75,55 @@ describe('Sorting page', () => {
     expect(screen.getByRole('combobox')).toHaveValue('Bubble');
   }, 20000);
 
+  it('pauses, resumes and runs to completion', async () => {
+    render(<SortingPage />);
+    setValues('[30, 10, 20]');
+    setSpeed(50);
+    click('Start');
+    click('Pause');
+    await act(() => new Promise((r) => setTimeout(r, 300)));
+    expect(screen.queryByText('SORTED')).not.toBeInTheDocument();
+
+    setSpeed(1);
+    click('Resume');
+
+    expect(await screen.findByText('SORTED', {}, LONG)).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Sorting complete');
+  });
+
+  it('stops a visual comparison and restores the page', async () => {
+    render(<SortingPage />);
+    setValues('[30, 10, 20]');
+    const before = heights();
+    click(/compare algorithms/i);
+    click(/visual comparison/i);
+    // Paused before the first run starts, which must not override it
+    click('Pause');
+    await act(() => new Promise((r) => setTimeout(r, 900)));
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument();
+    expect(heights()).toEqual(before);
+
+    click('Stop');
+
+    expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox')).toHaveValue('Bubble');
+    expect(heights()).toEqual(before);
+    expect(screen.getByRole('status')).toHaveTextContent('Comparison stopped');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('keeps the chosen algorithm in the URL', async () => {
+    window.history.replaceState(null, '', '/?algo=Quick');
+    render(<SortingPage />);
+    await act(async () => {});
+    expect(screen.getByRole('combobox')).toHaveValue('Quick');
+
+    fireEvent.change(screen.getByRole('combobox'), {
+      target: { value: 'Heap' },
+    });
+    expect(window.location.search).toBe('?algo=Heap');
+  });
+
   it('keeps the control panel mounted when another tab is shown', () => {
     render(<SortingPage />);
     click(/advanced/i);
@@ -103,6 +154,22 @@ describe('Searching page', () => {
     expect(screen.getAllByText('FOUND: 2').length).toBeGreaterThan(0);
     expect(bars()).toHaveLength(4);
   });
+});
+
+describe('Searching page comparison', () => {
+  it('runs a quick comparison over every algorithm', async () => {
+    render(<SearchingPage />);
+    setValues('[50, 10, 40, 20]');
+    fireEvent.change(screen.getByLabelText('Target:'), {
+      target: { value: '40' },
+    });
+    click(/compare algorithms/i);
+    click(/quick comparison/i);
+
+    const dialog = await screen.findByRole('dialog', {}, LONG);
+    expect(within(dialog).getAllByText('FOUND')).toHaveLength(5);
+    expect(screen.getByRole('combobox')).toHaveValue('Linear');
+  }, 20000);
 });
 
 describe('Pathfinding page', () => {

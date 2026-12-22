@@ -146,7 +146,7 @@ export function BenchmarkModal({
                       className={`h-full rounded-full transition-all ${
                         res.isFastest
                           ? 'bg-primary-500 shadow-lg shadow-primary-500/30'
-                          : 'bg-surface-600'
+                          : 'bg-surface-500'
                       }`}
                     />
                   </div>
@@ -175,7 +175,7 @@ export function BenchmarkModal({
                       className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-sm ${
                         res.isFastest
                           ? 'bg-primary-500 text-surface-950'
-                          : 'bg-surface-700 text-surface-400'
+                          : 'bg-surface-700 text-surface-300'
                       }`}
                     >
                       {res.name[0]}
@@ -189,7 +189,7 @@ export function BenchmarkModal({
                           className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
                             res.isFastest
                               ? 'bg-primary-500/20 text-primary-400'
-                              : 'bg-surface-700 text-surface-400'
+                              : 'bg-surface-700 text-surface-300'
                           }`}
                         >
                           {res.delta}

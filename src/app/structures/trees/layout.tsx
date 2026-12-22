@@ -2,10 +2,9 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 
 export const metadata: Metadata = {
-  title: 'Tree Structures',
+  title: 'Binary Search Tree Visualizer',
   description:
-    'Tree visualizations are planned for Algo Pulse.',
-  robots: { index: false },
+    'Step through insert, delete, search and in, pre and post-order traversals of a binary search tree.',
 };
 
 export default function TreesLayout({ children }: { children: ReactNode }) {

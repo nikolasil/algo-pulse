@@ -27,6 +27,7 @@ import type {
 } from '@/hooks/algorithms/pathfindingAlgorithms';
 import { timeRun, useBenchmarkToken, wait } from '@/hooks/benchmark';
 import { useAlgorithm } from '@/hooks/useAlgorithm';
+import { useBenchmarkPause } from '@/hooks/useBenchmarkPause';
 import {
   createGrid,
   createMaze,
@@ -43,22 +44,21 @@ const MAX_COLS = 51;
 
 /** Remembers what a run ended with, for the history and benchmark entries. */
 const createSummary = () => {
-  let grid: PathfindingStep['grid'];
+  // Sets, because a benchmark inspects many identical passes
+  const visited = new Set<number>();
+  const path = new Set<number>();
   let success = false;
 
   return {
     inspect: (step: PathfindingStep) => {
-      if (step.grid) grid = step.grid;
+      for (const cell of step.cells ?? []) {
+        const key = cell.row * MAX_COLS + cell.col;
+        if (cell.isVisited) visited.add(key);
+        if (cell.isPath) path.add(key);
+      }
       if (step.variables.result === 'Path found') success = true;
     },
-    read: () => {
-      const nodes = grid?.flat() ?? [];
-      return {
-        success,
-        size: nodes.filter((n) => n.isVisited).length,
-        pathLength: nodes.filter((n) => n.isPath).length,
-      };
-    },
+    read: () => ({ success, size: visited.size, pathLength: path.size }),
   };
 };
 
@@ -79,12 +79,17 @@ export default function GridPage() {
   const [dimensions, setDimensions] = useState(DEFAULT_SIZE);
   const [initialGrid] = useState(() => createGrid(DEFAULT_SIZE));
   const isTimedRef = useRef(false);
+  /** Announced to screen readers after a stop or a comparison. */
+  const [notice, setNotice] = useState('');
 
   const stopwatch = useStopwatch();
   const benchmark = useBenchmarkToken();
+  const comparisonPause = useBenchmarkPause();
   const {
     algorithm,
     setAlgorithm,
+    selectAlgorithm,
+    selectHeuristic,
     isBenchmarking,
     setIsBenchmarking,
     heuristic,
@@ -154,6 +159,7 @@ export default function GridPage() {
 
   /** Clears the previous result, then builds a run over the clean grid. */
   const prepareRun = () => {
+    setNotice('');
     const clean = resetGrid(grid);
     replaceGrid(clean);
     const summary = createSummary();
@@ -172,7 +178,13 @@ export default function GridPage() {
 
     const time = Math.round(stopwatch.pause());
     setHistory((prev) => [
-      { id: Date.now(), algorithm, time, ...summary.read() },
+      {
+        id: Date.now(),
+        algorithm,
+        time,
+        timing: 'animated',
+        ...summary.read(),
+      },
       ...prev,
     ]);
   };
@@ -185,6 +197,12 @@ export default function GridPage() {
   };
 
   const handleTogglePause = async () => {
+    if (isBenchmarking) {
+      const paused = comparisonPause.toggle();
+      // The current run, if any, follows the comparison
+      if (hasGenerator && paused !== isPaused) togglePause();
+      return;
+    }
     if (!isPaused || !generatorRef.current) {
       togglePause();
       stopwatch.pause();
@@ -197,7 +215,11 @@ export default function GridPage() {
 
   const handleStop = () => {
     stopwatch.pause();
-    if (benchmark.end()) return;
+    if (benchmark.end()) {
+      setNotice('Comparison stopped.');
+      return;
+    }
+    setNotice('Pathfinding stopped.');
     stopSimulation();
     setGrid(resetGrid);
   };
@@ -216,7 +238,10 @@ export default function GridPage() {
       setIsBenchmarking(false);
     });
     setIsBenchmarking(true);
+    comparisonPause.begin(isVisual);
     setBenchmarkResults([]);
+    setNotice('');
+    isTimedRef.current = false;
     replaceGrid(clean);
     if (isVisual) setSpeed(0);
     const results: RawBenchmarkData[] = [];
@@ -241,6 +266,8 @@ export default function GridPage() {
         );
         if (time === null) return;
 
+        await comparisonPause.waitWhilePaused(() => token.cancelled);
+        if (token.cancelled) return;
         if (isVisual && !(await runSimulation(create()))) return;
         results.push({
           name: hasHeuristic(algo) ? `${algo} (${variant})` : algo,
@@ -252,6 +279,8 @@ export default function GridPage() {
     }
 
     setBenchmarkResults(results);
+    const fastest = results.reduce((a, b) => (b.time < a.time ? b : a));
+    setNotice(`Comparison finished. Fastest: ${fastest.name}.`);
     setHistory((prev) => [
       ...results.map((r) => ({
         id: Date.now() + Math.random(),
@@ -260,6 +289,7 @@ export default function GridPage() {
         pathLength: r.pathLength,
         success: r.success,
         time: r.time,
+        timing: 'benchmark' as const,
       })),
       ...prev,
     ]);
@@ -268,6 +298,16 @@ export default function GridPage() {
 
   const explored = grid.flat().filter((n) => n.isVisited).length;
   const result = typeof variables.result === 'string' ? variables.result : '—';
+
+  const announcement = isBenchmarking
+    ? ''
+    : status === 'done'
+      ? result === 'No path'
+        ? 'Run complete. No path found.'
+        : `Run complete. ${result}, ${explored} cells explored.`
+      : notice;
+
+  const canPause = isBenchmarking ? comparisonPause.canPause : hasGenerator;
 
   const codeViewer = (
     <CodeViewer
@@ -302,7 +342,7 @@ export default function GridPage() {
           algorithm={algorithm}
           setAlgorithm={(next) => {
             replaceGrid(resetGrid);
-            setAlgorithm(next);
+            selectAlgorithm(next);
           }}
           algorithmOptions={pathfindingAlgorithms}
           hasGenerator={hasGenerator}
@@ -322,7 +362,7 @@ export default function GridPage() {
                   disabled={hasGenerator || isBenchmarking}
                   onClick={() => {
                     replaceGrid(resetGrid);
-                    setHeuristic(h);
+                    selectHeuristic(h);
                   }}
                   className={`px-3 py-1.5 rounded text-xs font-medium transition-colors disabled:opacity-50 ${
                     heuristic === h
@@ -346,6 +386,9 @@ export default function GridPage() {
 
   const mainContent = (
     <div className="flex flex-col h-full overflow-hidden">
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
       <WorkspacePanels
         controls={
           <ControlPanel
@@ -353,7 +396,8 @@ export default function GridPage() {
             maxSize={MAX_COLS}
             sizeShower={true}
             speed={speed}
-            isPaused={isPaused && !(isBenchmarking && !hasGenerator)}
+            isPaused={isBenchmarking ? comparisonPause.paused : isPaused}
+            canPause={canPause}
             isBenchmarking={isBenchmarking}
             hasGenerator={hasGenerator}
             viewMode="Grid"
@@ -379,8 +423,17 @@ export default function GridPage() {
         code={codeViewer}
         stats={<StatDashboard className="mb-4">{statCards}</StatDashboard>}
         history={<TelemetryLog history={history} />}
+        run={{
+          active: hasGenerator || isBenchmarking,
+          isPaused: isBenchmarking
+            ? comparisonPause.paused
+            : hasGenerator && isPaused,
+          canPause,
+          onTogglePause: handleTogglePause,
+          onStop: handleStop,
+        }}
       >
-        <p role="status" className="text-sm text-error-400 text-center">
+        <p className="text-sm text-error-400 text-center">
           {result === 'No path' &&
             'No path: the end cannot be reached from the start.'}
         </p>
@@ -399,7 +452,7 @@ export default function GridPage() {
       <div className="hidden lg:block p-4 border-t border-surface-800">
         <StatDashboard>
           {statCards}
-          <StatCard label="Speed" value={`${speed}ms`} />
+          <StatCard label="Delay" value={`${speed}ms`} />
         </StatDashboard>
       </div>
     </div>

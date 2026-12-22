@@ -6,7 +6,7 @@ import javascript from 'react-syntax-highlighter/dist/esm/languages/prism/javasc
 import atomDark from 'react-syntax-highlighter/dist/esm/styles/prism/atom-dark';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Code2, Variable, Activity, ChevronDown, ChevronUp } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SortingAlgoData } from '@/hooks/useSortingLogic';
 import { SearchingAlgoData } from '@/hooks/useSearchingLogic';
 import { PathfindingAlgoData } from '@/hooks/usePathfindingLogic';
@@ -65,6 +65,21 @@ export const CodeViewer = ({ data, activeLine, variables }: Props) => {
     new Set(['code', 'variables']),
   );
   const hasVariables = Object.keys(variables).length > 0;
+  const codeRef = useRef<HTMLDivElement>(null);
+
+  // Scrolls only the code box; scrollIntoView would also move the page
+  useEffect(() => {
+    const box = codeRef.current;
+    const line = box?.querySelector<HTMLElement>('.trace-active');
+    if (!box || !line) return;
+
+    const boxRect = box.getBoundingClientRect();
+    const lineRect = line.getBoundingClientRect();
+    const top = lineRect.top - boxRect.top;
+    if (top < 0 || top + lineRect.height > box.clientHeight) {
+      box.scrollTop += top - (box.clientHeight - lineRect.height) / 2;
+    }
+  }, [activeLine, expandedSections, data.algorithmTraceCode]);
 
   const toggleSection = (section: SectionKey) => {
     const newExpanded = new Set(expandedSections);
@@ -96,6 +111,7 @@ export const CodeViewer = ({ data, activeLine, variables }: Props) => {
               className="overflow-hidden"
             >
               <div
+                ref={codeRef}
                 tabIndex={0}
                 role="region"
                 aria-label="Source code"
@@ -117,6 +133,7 @@ export const CodeViewer = ({ data, activeLine, variables }: Props) => {
                   lineProps={(lineNumber: number) => {
                     const isCurrent = lineNumber === activeLine;
                     return {
+                      className: isCurrent ? 'trace-active' : undefined,
                       style: {
                         display: 'block',
                         width: '100%',

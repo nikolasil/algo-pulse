@@ -16,7 +16,7 @@ interface Category {
   algos: string[];
 }
 
-// --- Modules: /algorithms are built, /structures are planned ---
+// --- Modules: algorithms and data structures ---
 const ALGO_MODULES: Category[] = [
   {
     id: 'sorting',
@@ -54,11 +54,11 @@ const STRUCTURE_MODULES: Category[] = [
   {
     id: 'trees',
     title: 'Tree Systems',
-    description: 'Hierarchical data structures and recursive traversal logic.',
+    description: 'Binary search tree operations and recursive traversals.',
     icon: '🌳',
     path: '/structures/trees',
-    status: 'PLANNED',
-    algos: ['Traversals', 'BST Operations', 'AVL Balancing'],
+    status: 'ACTIVE',
+    algos: ['Insert', 'Delete', 'Search', 'Traversals'],
   },
   {
     id: 'graphs',
@@ -108,8 +108,8 @@ export default function HomePage() {
             </span>
           </h1>
           <p className="mx-auto mt-8 max-w-2xl text-lg leading-relaxed text-slate-400 font-mono italic">
-            &gt; Visualizing computational complexity across sorting, searching
-            and pathfinding algorithms.
+            &gt; Visualizing computational complexity across sorting, searching,
+            pathfinding and binary search trees.
           </p>
 
           {/* Clickable Scroll Indicator */}

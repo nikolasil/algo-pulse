@@ -356,23 +356,80 @@ describe('useAlgorithm', () => {
     expect(result.current.status).toBe('idle');
   });
 
-  it('snapshots grids without following previousNode', async () => {
-    const { result } = renderHook(() => useAlgorithm([]));
+  it('copies only changed rows and nodes of the grid', async () => {
     const node = createPathfindingNode(0, 0);
     node.previousNode = node; // would make JSON serialisation throw
+    const initial = [
+      [node, createPathfindingNode(0, 1)],
+      [createPathfindingNode(1, 0), createPathfindingNode(1, 1)],
+    ];
+    const { result } = renderHook(() => useAlgorithm([], initial));
     async function* gen() {
-      yield { line: 1, grid: [[node]], variables: {} };
-      yield { line: 2, variables: { result: 'Path found' } };
+      yield { line: 1, cells: [{ row: 0, col: 0, isVisited: true }], variables: {} };
+      yield { line: 2, cells: [{ row: 1, col: 1, isPath: true }], variables: {} };
+      yield { line: 3, variables: { result: 'Path found' } };
     }
 
     act(() => result.current.startStepByStep(gen()));
     await act(() => result.current.stepForward());
     const first = result.current.grid;
     await act(() => result.current.stepForward());
+    const second = result.current.grid;
 
     expect(first[0][0].previousNode).toBeNull();
+    expect(first[0][0].isVisited).toBe(true);
+    expect(first[1][1].isPath).toBe(false);
+    expect(initial[0][0].isVisited).toBe(false);
+    expect(second[1][1].isPath).toBe(true);
+    expect(second[0]).toBe(first[0]);
+    expect(second[1][0]).toBe(first[1][0]);
+
+    act(() => result.current.stepBackward());
     expect(result.current.grid).toBe(first);
+    await act(() => result.current.stepForward());
+    await act(() => result.current.stepForward());
+    expect(result.current.grid).toBe(second);
     expect(result.current.variables).toEqual({ result: 'Path found' });
+  });
+
+  it('carries visited through stepping, completion and reset', async () => {
+    const { result } = renderHook(() => useAlgorithm([]));
+    async function* gen() {
+      yield { line: 1, array: [5, 3, 8], visited: [0], variables: {} };
+      yield { line: 2, comparing: [1], variables: {} };
+      yield { line: 3, visited: [0, 1], found: 1, variables: {} };
+    }
+
+    act(() => result.current.startStepByStep(gen()));
+    await act(() => result.current.stepForward());
+    await act(() => result.current.stepForward());
+    expect(result.current.visited).toEqual([0]);
+    await act(() => result.current.stepForward());
+    expect(result.current.visited).toEqual([0, 1]);
+    act(() => result.current.stepBackward());
+    expect(result.current.visited).toEqual([0]);
+    await act(() => result.current.stepForward());
+    await act(() => result.current.stepForward());
+
+    expect(result.current.status).toBe('done');
+    expect(result.current.visited).toEqual([0, 1]);
+    act(() => result.current.stopSimulation());
+    expect(result.current.visited).toEqual([]);
+  });
+
+  it('passes the value and index of each comparison to onStep', async () => {
+    const { result } = renderHook(() => useAlgorithm([]));
+    const onStep = vi.fn();
+    async function* gen() {
+      yield { line: 1, array: [5, 3, 8], comparing: [2], variables: {} };
+    }
+
+    act(() => {
+      result.current.runSimulation(gen(), onStep);
+    });
+    await tick(500);
+
+    expect(onStep.mock.calls).toEqual([[8, 2]]);
   });
 
   it('stops pulling after unmount', async () => {

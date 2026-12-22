@@ -22,9 +22,13 @@
 
 A\* and Greedy Best-First let you choose a Manhattan or Euclidean heuristic. Tree, graph and linked-list modules are planned.
 
+## ⌨️ Keyboard Shortcuts
+
+`Space` starts, pauses and resumes a run, `←` / `→` step while paused, and `Esc` stops it.
+
 ## 🚀 Getting Started
 
-Requires Node.js 20.9 or newer.
+Requires Node.js 24.x.
 
 ```bash
 npm install

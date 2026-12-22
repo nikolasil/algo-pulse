@@ -12,6 +12,10 @@ export interface LogItem {
   pathLength?: number;
   time: number;
   success?: boolean;
+  /** Badge text, instead of the one derived from the other fields. */
+  label?: string;
+  /** How `time` was measured: the animated run, or compute time alone. */
+  timing?: 'animated' | 'benchmark';
 }
 
 interface TelemetryLogProps {
@@ -41,6 +45,13 @@ export function TelemetryLog({ history, maxItems = 10 }: TelemetryLogProps) {
   };
 
   const getStatusBadge = (item: LogItem) => {
+    if (item.label) {
+      return (
+        <span className="text-[9px] px-1.5 py-0.5 rounded bg-primary-500/10 text-primary-400 border border-primary-500/20">
+          {item.label}
+        </span>
+      );
+    }
     if (isGrid(item)) {
       return item.success ? (
         <span className="text-[9px] px-1.5 py-0.5 rounded bg-success-500/10 text-success-400 border border-success-500/20">
@@ -123,6 +134,7 @@ export function TelemetryLog({ history, maxItems = 10 }: TelemetryLogProps) {
                       <span className="flex items-center gap-1">
                         <Clock size={10} />
                         {formatMs(item.time)}ms
+                        {item.timing && ` ${item.timing}`}
                       </span>
                       <span className="flex items-center gap-1">
                         <Hash size={10} />

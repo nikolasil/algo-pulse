@@ -17,6 +17,7 @@ import { BarVisualizerContainer } from '@/components/vizualizer/BarVizualizer';
 import { WorkspacePanels } from '@/components/WorkspacePanels';
 import { timeRun, useBenchmarkToken, wait } from '@/hooks/benchmark';
 import { useAlgorithm } from '@/hooks/useAlgorithm';
+import { useBenchmarkPause } from '@/hooks/useBenchmarkPause';
 import { useAudio } from '@/hooks/useAudio';
 import { useSortingLogic } from '@/hooks/useSortingLogic';
 import { useStopwatch } from '@/hooks/useStopwatch';
@@ -27,13 +28,17 @@ export default function SortingPage() {
   /** The array the current run started with, restored by Stop. */
   const runStartRef = useRef<number[]>([]);
   const isTimedRef = useRef(false);
+  /** Announced to screen readers after a stop or a comparison. */
+  const [notice, setNotice] = useState('');
 
   const stopwatch = useStopwatch();
   const benchmark = useBenchmarkToken();
+  const comparisonPause = useBenchmarkPause();
   const { playTone, unlock, muted, toggleMute } = useAudio();
   const {
     algorithm,
     setAlgorithm,
+    selectAlgorithm,
     isBenchmarking,
     setIsBenchmarking,
     benchmarkData,
@@ -52,6 +57,7 @@ export default function SortingPage() {
     comparing,
     pivot,
     range,
+    status,
     activeLine,
     variables,
     runSimulation,
@@ -81,6 +87,7 @@ export default function SortingPage() {
 
   const handleExecute = async () => {
     unlock();
+    setNotice('');
     runStartRef.current = [...array];
     isTimedRef.current = true;
     stopwatch.start();
@@ -88,12 +95,24 @@ export default function SortingPage() {
 
     const time = Math.round(stopwatch.pause());
     setHistory((prev) => [
-      { id: Date.now(), algorithm, size: array.length, time },
+      {
+        id: Date.now(),
+        algorithm,
+        size: array.length,
+        time,
+        timing: 'animated',
+      },
       ...prev,
     ]);
   };
 
   const handleTogglePause = async () => {
+    if (isBenchmarking) {
+      const paused = comparisonPause.toggle();
+      // The current run, if any, follows the comparison
+      if (hasGenerator && paused !== isPaused) togglePause();
+      return;
+    }
     if (!isPaused || !generatorRef.current) {
       togglePause();
       stopwatch.pause();
@@ -107,6 +126,7 @@ export default function SortingPage() {
 
   const handleStepStart = () => {
     unlock();
+    setNotice('');
     runStartRef.current = [...array];
     isTimedRef.current = false;
     stopwatch.reset();
@@ -116,7 +136,11 @@ export default function SortingPage() {
 
   const handleStop = () => {
     stopwatch.pause();
-    if (benchmark.end()) return;
+    if (benchmark.end()) {
+      setNotice('Comparison stopped.');
+      return;
+    }
+    setNotice('Sorting stopped.');
     stopSimulation();
     setArray(runStartRef.current);
   };
@@ -134,6 +158,9 @@ export default function SortingPage() {
       setIsBenchmarking(false);
     });
     setIsBenchmarking(true);
+    comparisonPause.begin(isVisual);
+    setNotice('');
+    isTimedRef.current = false;
     stopSimulation();
     stopwatch.reset();
     if (isVisual) setSpeed(0);
@@ -150,6 +177,8 @@ export default function SortingPage() {
       const time = await timeRun(create, () => token.cancelled);
       if (time === null) return;
 
+      await comparisonPause.waitWhilePaused(() => token.cancelled);
+      if (token.cancelled) return;
       if (isVisual && !(await runSimulation(create(), playTone))) return;
       results.push({
         name: algo,
@@ -160,12 +189,15 @@ export default function SortingPage() {
     }
 
     setBenchmarkData(results);
+    const fastest = results.reduce((a, b) => (b.time < a.time ? b : a));
+    setNotice(`Comparison finished. Fastest: ${fastest.name}.`);
     setHistory((prev) => [
       ...results.map((r) => ({
         id: Date.now() + Math.random(),
         algorithm: r.name,
         size: original.length,
         time: r.time,
+        timing: 'benchmark' as const,
       })),
       ...prev,
     ]);
@@ -180,6 +212,23 @@ export default function SortingPage() {
         ? 'PAUSED'
         : 'RUNNING'
       : 'IDLE';
+
+  const isSorted =
+    status === 'done' && array.every((v, i) => i === 0 || array[i - 1] <= v);
+  const traceLine = getAlgoData(algorithm)
+    .algorithmTraceCode.split('\n')
+    [activeLine - 1]?.trim();
+  const compared = (comparing ?? []).map((i) => array[i]).join(' and ');
+  const caption = [compared && `Comparing ${compared}`, traceLine]
+    .filter(Boolean)
+    .join(' · ');
+  const announcement = isBenchmarking
+    ? ''
+    : status === 'done'
+      ? `Sorting complete. ${array.length} elements sorted.`
+      : notice;
+
+  const canPause = isBenchmarking ? comparisonPause.canPause : hasGenerator;
 
   const codeViewer = (
     <CodeViewer
@@ -208,7 +257,11 @@ export default function SortingPage() {
       <div className="flex-1 overflow-y-auto space-y-4 pb-20">
         <SelectionAlgorithm
           algorithm={algorithm}
-          setAlgorithm={setAlgorithm}
+          setAlgorithm={(next) => {
+            stopSimulation();
+            stopwatch.reset();
+            selectAlgorithm(next);
+          }}
           algorithmOptions={sortingAlgorithms}
           hasGenerator={hasGenerator}
           isBenchmarking={isBenchmarking}
@@ -223,6 +276,9 @@ export default function SortingPage() {
 
   const mainContent = (
     <div className="flex flex-col h-full overflow-hidden">
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
       <WorkspacePanels
         controls={
           <>
@@ -234,7 +290,8 @@ export default function SortingPage() {
               maxSize={100}
               sizeShower={true}
               speed={speed}
-              isPaused={isPaused && !(isBenchmarking && !hasGenerator)}
+              isPaused={isBenchmarking ? comparisonPause.paused : isPaused}
+              canPause={canPause}
               isBenchmarking={isBenchmarking}
               hasGenerator={hasGenerator}
               currentArray={array}
@@ -267,12 +324,23 @@ export default function SortingPage() {
         code={codeViewer}
         stats={<StatDashboard className="mb-4">{statCards}</StatDashboard>}
         history={<TelemetryLog history={history} />}
+        run={{
+          active: hasGenerator || isBenchmarking,
+          isPaused: isBenchmarking
+            ? comparisonPause.paused
+            : hasGenerator && isPaused,
+          canPause,
+          onTogglePause: handleTogglePause,
+          onStop: handleStop,
+        }}
       >
         <BarVisualizerContainer
           data={array}
           comparing={comparing}
           pivot={pivot}
           range={range}
+          sorted={isSorted}
+          caption={caption || '\u00a0'}
           className="min-h-[200px] lg:min-h-[300px]"
         />
       </WorkspacePanels>
@@ -282,7 +350,7 @@ export default function SortingPage() {
         <StatDashboard>
           {statCards}
           <StatCard label="Complexity" value={complexity.average} />
-          <StatCard label="Speed" value={`${speed}ms`} />
+          <StatCard label="Delay" value={`${speed}ms`} />
         </StatDashboard>
       </div>
     </div>
