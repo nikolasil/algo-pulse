@@ -1,8 +1,18 @@
 # 💠 ALGO PULSE | Visual Algorithm
 
+[![CI](https://github.com/nikolasil/algo-pulse/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/nikolasil/algo-pulse/actions/workflows/ci.yml)
+
 **Live demo:** https://algo-pulse-peach.vercel.app
 
 **Algo Pulse** is a high-performance, interactive visualizer designed to demystify complex computational logic. It combines real-time data visualization, auditory sonification, and live code execution tracing.
+
+![Quick sort running step by step, with the current code line, variables and bars highlighted](docs/images/quick-sort.gif)
+
+| Pathfinding | Graphs |
+| --- | --- |
+| ![A* finding a path through a maze](docs/images/pathfinding.png) | ![Prim's algorithm building a minimum spanning tree](docs/images/graphs.png) |
+| **Binary search trees** | **Linked lists** |
+| ![Searching a binary search tree](docs/images/trees.png) | ![Finding a cycle in a linked list with slow and fast pointers](docs/images/linked-list.png) |
 
 ## ⚡ Core Features
 
