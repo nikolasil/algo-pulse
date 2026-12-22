@@ -1,10 +1,30 @@
-declare module 'react-syntax-highlighter' {
-  export const Prism: any;
-  export const Light: any;
+declare module 'react-syntax-highlighter/dist/esm/prism-light' {
+  import type { ComponentType, CSSProperties, HTMLAttributes } from 'react';
+
+  interface SyntaxHighlighterProps {
+    children: string;
+    language?: string;
+    style?: Record<string, CSSProperties>;
+    customStyle?: CSSProperties;
+    showLineNumbers?: boolean;
+    wrapLines?: boolean;
+    lineProps?: (lineNumber: number) => HTMLAttributes<HTMLElement>;
+  }
+
+  const PrismLight: ComponentType<SyntaxHighlighterProps> & {
+    registerLanguage: (name: string, grammar: object) => void;
+  };
+  export default PrismLight;
 }
 
-declare module 'react-syntax-highlighter/dist/esm/styles/prism' {
-  export const atomDark: any;
-  export const solarizedlight: any;
-  // Add any other styles you plan to use here
+declare module 'react-syntax-highlighter/dist/esm/languages/prism/javascript' {
+  const javascript: object;
+  export default javascript;
+}
+
+declare module 'react-syntax-highlighter/dist/esm/styles/prism/atom-dark' {
+  import type { CSSProperties } from 'react';
+
+  const atomDark: Record<string, CSSProperties>;
+  export default atomDark;
 }

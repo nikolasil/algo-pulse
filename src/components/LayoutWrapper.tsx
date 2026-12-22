@@ -1,8 +1,8 @@
 'use client';
 
-import { ReactNode, useState } from 'react';
+import { ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ChevronLeft, Menu, X } from 'lucide-react';
 
 interface LayoutWrapperProps {
   title: string;
@@ -15,12 +15,41 @@ interface LayoutWrapperProps {
 export function LayoutWrapper({ title, subtitle, sidebar, main, children }: LayoutWrapperProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const drawerId = useId();
+
+  useEffect(() => {
+    if (!isMobileSheetOpen) return;
+
+    const menuButton = menuButtonRef.current;
+    closeButtonRef.current?.focus();
+
+    const close = () => setIsMobileSheetOpen(false);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    // The drawer is hidden on large screens, so it must not stay open there.
+    const desktop = window.matchMedia?.('(min-width: 64rem)');
+    const handleBreakpoint = () => {
+      if (desktop?.matches) close();
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    desktop?.addEventListener('change', handleBreakpoint);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      desktop?.removeEventListener('change', handleBreakpoint);
+      menuButton?.focus();
+    };
+  }, [isMobileSheetOpen]);
 
   return (
-    <main className="flex min-h-screen bg-surface-950 text-surface-100">
+    <div className="flex min-h-screen bg-surface-950 text-surface-100">
       <AnimatePresence>
         {isMobileSheetOpen && (
           <motion.div
+            key="backdrop"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -32,7 +61,12 @@ export function LayoutWrapper({ title, subtitle, sidebar, main, children }: Layo
 
       <AnimatePresence>
         {isMobileSheetOpen && (
-          <motion.aside
+          <motion.div
+            key="drawer"
+            id={drawerId}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${title} menu`}
             initial={{ x: '-100%' }}
             animate={{ x: 0 }}
             exit={{ x: '-100%' }}
@@ -41,20 +75,24 @@ export function LayoutWrapper({ title, subtitle, sidebar, main, children }: Layo
           >
             <div className="flex flex-col h-full p-4">
               <button
+                ref={closeButtonRef}
+                type="button"
                 onClick={() => setIsMobileSheetOpen(false)}
-                className="self-end p-2 text-surface-400 hover:text-surface-100 touch-target"
+                aria-label="Close menu"
+                className="self-end flex items-center justify-center p-2 text-surface-400 hover:text-surface-100 touch-target"
               >
-                <X size={20} />
+                <X size={20} aria-hidden="true" />
               </button>
               <div className="flex-1 overflow-y-auto">
                 {sidebar}
               </div>
             </div>
-          </motion.aside>
+          </motion.div>
         )}
       </AnimatePresence>
 
       <aside
+        inert={!isSidebarOpen || isMobileSheetOpen}
         className={`
           hidden lg:flex flex-col bg-surface-900/50 border-r border-surface-800 transition-all duration-300 ease-in-out
           ${isSidebarOpen ? 'w-80' : 'w-0 overflow-hidden'}
@@ -65,13 +103,18 @@ export function LayoutWrapper({ title, subtitle, sidebar, main, children }: Layo
         </div>
       </aside>
 
-      <div className="flex-1 flex flex-col min-w-0">
+      <main inert={isMobileSheetOpen} className="flex-1 flex flex-col min-w-0">
         <header className="lg:hidden flex items-center gap-3 p-4 border-b border-surface-800 bg-surface-950/80 backdrop-blur">
           <button
+            ref={menuButtonRef}
+            type="button"
             onClick={() => setIsMobileSheetOpen(true)}
-            className="p-2 text-surface-400 hover:text-surface-100 touch-target rounded-lg hover:bg-surface-800 transition-colors"
+            aria-label="Open menu"
+            aria-expanded={isMobileSheetOpen}
+            aria-controls={isMobileSheetOpen ? drawerId : undefined}
+            className="flex items-center justify-center p-2 text-surface-400 hover:text-surface-100 touch-target rounded-lg hover:bg-surface-800 transition-colors"
           >
-            <ChevronRight size={20} className="rotate-180" />
+            <Menu size={20} aria-hidden="true" />
           </button>
           <div>
             <h1 className="text-lg font-bold text-surface-100">{title}</h1>
@@ -80,6 +123,7 @@ export function LayoutWrapper({ title, subtitle, sidebar, main, children }: Layo
         </header>
 
         <button
+          type="button"
           onClick={() => setIsSidebarOpen(!isSidebarOpen)}
           className={`
             hidden lg:flex absolute top-4 z-10 items-center justify-center w-8 h-12
@@ -89,6 +133,7 @@ export function LayoutWrapper({ title, subtitle, sidebar, main, children }: Layo
             ${isSidebarOpen ? 'left-80' : 'left-0'}
           `}
           aria-label={isSidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
+          aria-expanded={isSidebarOpen}
         >
           <ChevronLeft size={16} className={`transition-transform ${isSidebarOpen ? '' : 'rotate-180'}`} />
         </button>
@@ -96,9 +141,9 @@ export function LayoutWrapper({ title, subtitle, sidebar, main, children }: Layo
         <div className="flex-1 flex flex-col overflow-hidden">
           {main}
         </div>
-      </div>
+      </main>
 
       {children}
-    </main>
+    </div>
   );
 }

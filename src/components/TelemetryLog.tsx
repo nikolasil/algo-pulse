@@ -3,6 +3,7 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { Clock, Hash, CheckCircle, XCircle, Activity } from 'lucide-react';
 import { useState } from 'react';
+import { formatMs } from './BenchmarkModal';
 
 export interface LogItem {
   id: number;
@@ -78,8 +79,10 @@ export function TelemetryLog({ history, maxItems = 10 }: TelemetryLogProps) {
         </h2>
         {history.length > maxItems && (
           <button
+            type="button"
             onClick={() => setIsExpanded(!isExpanded)}
-            className="text-[10px] text-primary-400 hover:text-primary-300 transition-colors"
+            aria-expanded={isExpanded}
+            className="text-[10px] text-primary-400 hover:text-primary-300 transition-colors rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
           >
             {isExpanded ? 'Show Less' : `Show All (${history.length})`}
           </button>
@@ -92,7 +95,7 @@ export function TelemetryLog({ history, maxItems = 10 }: TelemetryLogProps) {
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              className="flex items-center justify-center p-4 text-xs text-surface-500 italic"
+              className="flex items-center justify-center p-4 text-xs text-surface-400 italic"
             >
               Waiting for execution data...
             </motion.div>
@@ -116,10 +119,10 @@ export function TelemetryLog({ history, maxItems = 10 }: TelemetryLogProps) {
                       </span>
                       {getStatusBadge(item)}
                     </div>
-                    <div className="flex items-center gap-3 mt-1 text-[10px] text-surface-500">
+                    <div className="flex items-center gap-3 mt-1 text-[10px] text-surface-400">
                       <span className="flex items-center gap-1">
                         <Clock size={10} />
-                        {item.time}ms
+                        {formatMs(item.time)}ms
                       </span>
                       <span className="flex items-center gap-1">
                         <Hash size={10} />

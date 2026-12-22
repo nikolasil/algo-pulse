@@ -10,8 +10,10 @@ Algo Pulse is a diagnostic and visualization engine for pathfinding, sorting, se
 - **Production Server**: `npm run start`
 
 ### Testing
-Currently, there is no testing framework configured. If you need to add tests, use **Vitest** or **Jest**. To run a single test (once configured), use:
-- `npm test -- <path_to_file>` or `vitest run <path_to_file>`
+Vitest (jsdom + Testing Library) is configured in `vitest.config.ts`. Tests live in `tests/`, with shared setup in `tests/setup.ts`.
+- **All tests**: `npm test` (watch mode; `npm test -- --run` for a single pass)
+- **Single file**: `npm test -- <path_to_file>` or `npx vitest run <path_to_file>`
+- **Coverage**: `npm run test:coverage`
 
 ## 2. Code Style & Architecture
 

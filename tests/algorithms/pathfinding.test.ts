@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { 
   dijkstra, aStar, bfs, dfs, greedyBestFirst, 
-  createPathfindingNode, PathfindingNode 
+  createPathfindingNode, PathfindingNode,
+  PathfindingStep, PathfindingHeuristicType,
+  dijkstraTraceCode, aStarTraceCode, greedyTraceCode, bfsTraceCode, dfsTraceCode 
 } from '@/hooks/algorithms/pathfindingAlgorithms';
 
 describe('Pathfinding Algorithms', () => {
@@ -15,20 +17,6 @@ describe('Pathfinding Algorithms', () => {
       grid.push(row);
     }
     return grid;
-  };
-
-  const resetGrid = (grid: PathfindingNode[][]) => {
-    for (let i = 0; i < grid.length; i++) {
-      for (let j = 0; j < grid[i].length; j++) {
-        const node = grid[i][j];
-        node.isVisited = false;
-        node.isPath = false;
-        node.distance = Infinity;
-        node.heuristic = Infinity;
-        node.totalCost = Infinity;
-        node.previousNode = null;
-      }
-    }
   };
 
   describe('dijkstra', () => {
@@ -259,4 +247,140 @@ describe('Pathfinding Algorithms', () => {
       expect(hasHScore).toBe(true);
     });
   });
+});
+
+describe('Pathfinding step contract', () => {
+  type Grid = PathfindingNode[][];
+
+  const makeGrid = (size: number): Grid =>
+    Array.from({ length: size }, (_, r) =>
+      Array.from({ length: size }, (_, c) => createPathfindingNode(r, c)),
+    );
+
+  const runners = [
+    { name: 'Dijkstra', gen: dijkstra, code: dijkstraTraceCode },
+    { name: 'A*', gen: aStar, code: aStarTraceCode },
+    { name: 'Greedy', gen: greedyBestFirst, code: greedyTraceCode },
+    { name: 'BFS', gen: bfs, code: bfsTraceCode },
+    { name: 'DFS', gen: dfs, code: dfsTraceCode },
+  ] as const;
+
+  const run = async (
+    gen: (typeof runners)[number]['gen'],
+    grid: Grid,
+    heuristic: PathfindingHeuristicType = 'Manhattan',
+  ) => {
+    const steps: PathfindingStep[] = [];
+    const size = grid.length;
+    for await (const step of gen({
+      grid,
+      startNode: grid[0][0],
+      endNode: grid[size - 1][size - 1],
+      options: { heuristic },
+    })) {
+      steps.push(step);
+    }
+    return steps;
+  };
+
+  const enclosedStart = () => {
+    const grid = makeGrid(10);
+    grid[0][1].isWall = true;
+    grid[1][0].isWall = true;
+    return grid;
+  };
+
+  // Expected trace-code text for each kind of step, keyed by a variable it carries
+  const expectedSource: Record<string, [string, RegExp][]> = {
+    Dijkstra: [
+      ['sorting', /sortNodesByDistance/],
+      ['dist', /unvisited\.shift/],
+      ['status', /isVisited = true/],
+      ['updated', /updateNeighbors/],
+      ['pathLength', /return getPath/],
+    ],
+    'A*': [
+      ['fScore', /getLowestTotalCost/],
+      ['gScore', /isVisited = true/],
+      ['neighborsAdded', /updateAStarNeighbors/],
+      ['pathLength', /return getPath/],
+    ],
+    Greedy: [
+      ['hScore', /getLowestHeuristic/],
+      ['status', /isVisited = true/],
+      ['neighborsAdded', /updateGreedyNeighbors/],
+      ['pathLength', /return getPath/],
+    ],
+    BFS: [
+      ['queueSize', /queue\.shift/],
+      ['neighborsEnqueued', /for \(const neighbor/],
+      ['pathLength', /return backtrace/],
+    ],
+    DFS: [
+      ['status', /visited = true/],
+      ['pathLength', /return backtrace/],
+    ],
+  };
+
+  describe.each(runners)('$name', ({ name, gen, code }) => {
+    const lines = code.split('\n');
+
+    it('highlights the matching source line for every step', async () => {
+      const steps = await run(gen, makeGrid(5));
+      for (const [key, pattern] of expectedSource[name]) {
+        const matching = steps.filter((s) => key in s.variables);
+        expect(matching.length).toBeGreaterThan(0);
+        for (const step of matching) {
+          expect(lines[step.line - 1]).toMatch(pattern);
+        }
+      }
+      if (name === 'DFS') {
+        expect(lines[3]).toMatch(/stack\.pop/);
+        expect(lines[7]).toMatch(/stack\.push/);
+      }
+    });
+
+    it('ends with "Path found" and the mud-aware path cost', async () => {
+      const grid = makeGrid(5);
+      grid.flat().forEach((node) => (node.isMud = true));
+      const last = (await run(gen, grid)).at(-1)!;
+      expect(last.variables.result).toBe('Path found');
+      const pathLength = last.variables.pathLength as number;
+      expect(last.variables.totalDistance).toBe((pathLength - 1) * 5);
+    });
+
+    it('ends quickly with "No path" when the start is enclosed', async () => {
+      const steps = await run(gen, enclosedStart());
+      const last = steps.at(-1)!;
+      expect(last.variables.result).toBe('No path');
+      expect(lines[last.line - 1]).toContain('return null');
+      expect(steps.length).toBeLessThan(10);
+    });
+  });
+
+  it.each(['Manhattan', 'Euclidean'] as const)(
+    'A* (%s) matches Dijkstra path cost on random grids',
+    async (heuristic) => {
+      let seed = 7;
+      const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+      for (let trial = 0; trial < 40; trial++) {
+        const layout = Array.from({ length: 8 * 8 }, () => random());
+        const build = () => {
+          const grid = makeGrid(8);
+          grid.flat().forEach((node, i) => {
+            const corner = i === 0 || i === layout.length - 1;
+            node.isWall = !corner && layout[i] < 0.2;
+            node.isMud = !corner && layout[i] >= 0.2 && layout[i] < 0.5;
+          });
+          return grid;
+        };
+
+        const best = (await run(dijkstra, build())).at(-1)!.variables;
+        const star = (await run(aStar, build(), heuristic)).at(-1)!.variables;
+        expect(star.result).toBe(best.result);
+        expect(star.totalDistance).toBe(best.totalDistance);
+      }
+    },
+  );
 });

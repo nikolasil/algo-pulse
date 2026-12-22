@@ -19,6 +19,8 @@ export interface VisualState {
   array?: number[];
   comparing?: number[];
   found?: number;
+  range?: [number, number];
+  pivot?: number;
   // Pathfinding
   grid?: PathfindingNode[][];
   variables: Record<string, number | string | boolean | undefined>;

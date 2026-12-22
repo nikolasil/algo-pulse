@@ -69,7 +69,7 @@ export async function* linearSearch(
   const { array, target } = input;
   for (let i = 0; i < array.length; i++) {
     yield {
-      line: 2,
+      line: 3,
       comparing: [i],
       variables: { i, current: array[i], target },
     };
@@ -103,9 +103,9 @@ export async function* binarySearch(
 
   while (low <= high) {
     const mid = Math.floor((low + high) / 2);
-    yield { line: 3, range: [low, high], variables: { low, high, mid } };
+    yield { line: 4, range: [low, high], variables: { low, high, mid } };
     yield {
-      line: 4,
+      line: 5,
       comparing: [mid],
       variables: { low, high, mid, val: array[mid] },
     };
@@ -185,7 +185,7 @@ export async function* jumpSearch(
   };
   while (array[prev] < target) {
     yield {
-      line: 11,
+      line: 10,
       comparing: [prev],
       variables: { prev, val: array[prev] },
     };
@@ -212,7 +212,7 @@ export async function* jumpSearch(
 export const interpolationSearchTraceCode = `function interpolationSearch(arr, target) {
   let low = 0, high = arr.length - 1;
   while (low <= high && target >= arr[low] && target <= arr[high]) {
-    if (low === high) {
+    if (arr[low] === arr[high]) {
       if (arr[low] === target) return low;
       return -1;
     }
@@ -238,8 +238,9 @@ export async function* interpolationSearch(
   while (low <= high && target >= array[low] && target <= array[high]) {
     yield { line: 3, range: [low, high], variables: { low, high, target } };
 
-    if (low === high) {
-      yield { line: 4, variables: { low, high, single: true } };
+    // Equal ends (one element or all duplicates) would divide 0 / 0 below.
+    if (array[low] === array[high]) {
+      yield { line: 4, variables: { low, high, flat: true } };
       if (array[low] === target) {
         yield { line: 5, found: low, variables: { low, found: true } };
         return;
@@ -255,25 +256,25 @@ export async function* interpolationSearch(
       );
 
     yield {
-      line: 9,
+      line: 8,
       comparing: [pos],
       variables: { low, high, pos, val: array[pos] },
     };
 
     if (array[pos] === target) {
-      yield { line: 13, found: pos, variables: { pos, found: true } };
+      yield { line: 11, found: pos, variables: { pos, found: true } };
       return;
     }
 
     if (array[pos] < target) {
       low = pos + 1;
-      yield { line: 14, variables: { low, high, pos, action: 'Move Low' } };
+      yield { line: 12, variables: { low, high, pos, action: 'Move Low' } };
     } else {
       high = pos - 1;
-      yield { line: 15, variables: { low, high, pos, action: 'Move High' } };
+      yield { line: 13, variables: { low, high, pos, action: 'Move High' } };
     }
   }
-  yield { line: 18, variables: { found: false } };
+  yield { line: 15, variables: { found: false } };
 }
 
 // --- EXPONENTIAL SEARCH ---
@@ -283,7 +284,7 @@ export const exponentialSearchTraceCode = `function exponentialSearch(arr, targe
   while (i < arr.length && arr[i] <= target) {
     i = i * 2;
   }
-  let low = i / 2, high = Math.min(i, arr.length - 1);
+  let low = Math.floor(i / 2), high = Math.min(i, arr.length - 1);
   while (low <= high) {
     let mid = Math.floor((low + high) / 2);
     if (arr[mid] === target) return mid;
@@ -321,28 +322,28 @@ export async function* exponentialSearch(
   let low = Math.floor(i / 2);
   let high = Math.min(i, n - 1);
   yield {
-    line: 8,
+    line: 7,
     range: [low, high],
     variables: { low, high, i, phase: 'Binary Search' },
   };
 
   while (low <= high) {
     const mid = Math.floor((low + high) / 2);
-    yield { line: 10, range: [low, high], variables: { low, high, mid } };
-    yield { line: 11, comparing: [mid], variables: { mid, val: array[mid] } };
+    yield { line: 9, range: [low, high], variables: { low, high, mid } };
+    yield { line: 10, comparing: [mid], variables: { mid, val: array[mid] } };
 
     if (array[mid] === target) {
-      yield { line: 12, found: mid, variables: { mid, found: true } };
+      yield { line: 10, found: mid, variables: { mid, found: true } };
       return;
     }
 
     if (array[mid] < target) {
       low = mid + 1;
-      yield { line: 13, variables: { low, high, mid } };
+      yield { line: 11, variables: { low, high, mid } };
     } else {
       high = mid - 1;
-      yield { line: 14, variables: { low, high, mid } };
+      yield { line: 12, variables: { low, high, mid } };
     }
   }
-  yield { line: 17, variables: { found: false } };
+  yield { line: 14, variables: { found: false } };
 }

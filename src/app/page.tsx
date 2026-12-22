@@ -12,11 +12,11 @@ interface Category {
   description: string;
   icon: string;
   path: string;
-  status: 'ACTIVE' | 'DEVELOPMENT';
+  status: 'ACTIVE' | 'PLANNED';
   algos: string[];
 }
 
-// --- Updated Constants based on /algorithms vs /structures ---
+// --- Modules: /algorithms are built, /structures are planned ---
 const ALGO_MODULES: Category[] = [
   {
     id: 'sorting',
@@ -32,7 +32,7 @@ const ALGO_MODULES: Category[] = [
     id: 'searching',
     title: 'Search Patterns',
     description:
-      'Efficiently locate specific data points within optimized sets.',
+      'Watch how each strategy narrows down where a target value is.',
     icon: '🔍',
     path: '/algorithms/searching',
     status: 'ACTIVE',
@@ -57,7 +57,7 @@ const STRUCTURE_MODULES: Category[] = [
     description: 'Hierarchical data structures and recursive traversal logic.',
     icon: '🌳',
     path: '/structures/trees',
-    status: 'DEVELOPMENT',
+    status: 'PLANNED',
     algos: ['Traversals', 'BST Operations', 'AVL Balancing'],
   },
   {
@@ -67,7 +67,7 @@ const STRUCTURE_MODULES: Category[] = [
       'Modeling relationships and connectivity between complex nodes.',
     icon: '🕸️',
     path: '/structures/graphs',
-    status: 'DEVELOPMENT',
+    status: 'PLANNED',
     algos: ["Prim's", 'Kruskal', 'Topological Sort'],
   },
   {
@@ -76,7 +76,7 @@ const STRUCTURE_MODULES: Category[] = [
     description: 'Sequential data containers managed via pointer references.',
     icon: '🔗',
     path: '/structures/linked-list',
-    status: 'DEVELOPMENT',
+    status: 'PLANNED',
     algos: ['Reversal', 'Cycle Detection', 'Doubly Linked'],
   },
 ];
@@ -84,7 +84,10 @@ const STRUCTURE_MODULES: Category[] = [
 export default function HomePage() {
   const scrollToContent = () => {
     const element = document.getElementById('core-algorithms');
-    element?.scrollIntoView({ behavior: 'smooth' });
+    const reduceMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)',
+    ).matches;
+    element?.scrollIntoView({ behavior: reduceMotion ? 'instant' : 'smooth' });
   };
 
   return (
@@ -105,8 +108,8 @@ export default function HomePage() {
             </span>
           </h1>
           <p className="mx-auto mt-8 max-w-2xl text-lg leading-relaxed text-slate-400 font-mono italic">
-            &gt; Visualizing computational complexity across algorithms &
-            structures.
+            &gt; Visualizing computational complexity across sorting, searching
+            and pathfinding algorithms.
           </p>
 
           {/* Clickable Scroll Indicator */}
@@ -114,7 +117,7 @@ export default function HomePage() {
             onClick={scrollToContent}
             className="group mt-16 flex flex-col items-center gap-4 mx-auto cursor-pointer transition-all duration-300"
           >
-            <span className="text-[10px] font-black uppercase tracking-[0.4em] text-slate-500 group-hover:text-cyan-400 group-hover:drop-shadow-[0_0_8px_rgba(34,211,238,0.4)] transition-all">
+            <span className="text-[10px] font-black uppercase tracking-[0.4em] text-slate-400 group-hover:text-cyan-400 group-hover:drop-shadow-[0_0_8px_rgba(34,211,238,0.4)] transition-all">
               View Modules
             </span>
             <div className="flex h-10 w-6 items-start justify-center rounded-full border border-slate-800 p-1 group-hover:border-cyan-500/50 transition-colors">
@@ -126,7 +129,7 @@ export default function HomePage() {
               viewBox="0 0 24 24"
               strokeWidth={2}
               stroke="currentColor"
-              className="w-5 h-5 text-slate-600 animate-bounce group-hover:text-cyan-500 transition-colors"
+              className="w-5 h-5 text-slate-400 animate-bounce motion-reduce:animate-none group-hover:text-cyan-500 transition-colors"
             >
               <path
                 strokeLinecap="round"
@@ -169,7 +172,6 @@ export default function HomePage() {
         </section>
       </div>
 
-      {/* Footer omitted for brevity but remains the same in your build */}
       <footer className="border-t border-slate-900 bg-slate-950 pb-16 pt-20">
         <div className="mx-auto max-w-7xl px-6">
           <div className="flex flex-col lg:flex-row justify-between items-start gap-12">
@@ -182,7 +184,7 @@ export default function HomePage() {
                   Algo Pulse
                 </span>
               </div>
-              <p className="text-sm text-slate-500 font-mono max-w-xs">
+              <p className="text-sm text-slate-400 font-mono max-w-xs">
                 Visualizing logic through refined architecture.
               </p>
             </div>
@@ -235,6 +237,12 @@ export default function HomePage() {
         .animate-scroll-dot {
           animation: scroll-dot 2s ease-in-out infinite;
         }
+        @media (prefers-reduced-motion: reduce) {
+          .animate-scanline,
+          .animate-scroll-dot {
+            animation: none;
+          }
+        }
       `}</style>
     </main>
   );
@@ -243,16 +251,14 @@ export default function HomePage() {
 function AlgorithmCard({ category }: { category: Category }) {
   const isActive = category.status === 'ACTIVE';
 
-  return (
-    <Link
-      href={isActive ? category.path : '#'}
-      className={`group relative flex flex-col justify-between rounded-2xl border border-slate-800 bg-slate-900/30 p-8 transition-all duration-300 
-        ${
-          isActive
-            ? 'hover:border-cyan-500/50 hover:bg-slate-900/60 hover:-translate-y-1 hover:shadow-[0_0_30px_-10px_rgba(6,182,212,0.2)] cursor-pointer'
-            : 'cursor-not-allowed opacity-40 grayscale'
-        }`}
-    >
+  const className = `relative flex flex-col justify-between rounded-2xl border p-8 transition-all duration-300 ${
+    isActive
+      ? 'group border-slate-800 bg-slate-900/30 hover:border-cyan-500/50 hover:bg-slate-900/60 hover:-translate-y-1 hover:shadow-[0_0_30px_-10px_rgba(6,182,212,0.2)] cursor-pointer'
+      : 'border-dashed border-slate-800 bg-slate-900/10'
+  }`;
+
+  const content = (
+    <>
       <div>
         <div className="mb-8 flex h-14 w-14 items-center justify-center rounded-xl bg-slate-950 border border-slate-800 text-3xl group-hover:border-cyan-500/30 transition-all duration-500">
           {category.icon}
@@ -261,7 +267,7 @@ function AlgorithmCard({ category }: { category: Category }) {
           <h3 className="text-2xl font-black tracking-tight text-white group-hover:text-cyan-400 transition-colors">
             {category.title}
           </h3>
-          <p className="text-sm leading-relaxed text-slate-500 group-hover:text-slate-400">
+          <p className="text-sm leading-relaxed text-slate-400 group-hover:text-slate-300">
             {category.description}
           </p>
         </div>
@@ -269,7 +275,7 @@ function AlgorithmCard({ category }: { category: Category }) {
           {category.algos.map((algo) => (
             <span
               key={algo}
-              className="rounded bg-slate-950/80 px-2.5 py-1 text-[9px] font-mono text-slate-500 border border-slate-800/50"
+              className="rounded bg-slate-950/80 px-2.5 py-1 text-[10px] font-mono text-slate-400 border border-slate-800/50"
             >
               {algo}
             </span>
@@ -281,16 +287,16 @@ function AlgorithmCard({ category }: { category: Category }) {
         <div className="flex items-center gap-2">
           <span className="relative flex h-2 w-2">
             {isActive && (
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
+              <span className="animate-ping motion-reduce:animate-none absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
             )}
             <span
-              className={`relative inline-flex rounded-full h-2 w-2 ${isActive ? 'bg-cyan-500' : 'bg-slate-700'}`}
+              className={`relative inline-flex rounded-full h-2 w-2 ${isActive ? 'bg-cyan-500' : 'bg-slate-500'}`}
             ></span>
           </span>
           <span
-            className={`text-[10px] font-black uppercase tracking-widest ${isActive ? 'text-cyan-500' : 'text-slate-600'}`}
+            className={`text-[10px] font-black uppercase tracking-widest ${isActive ? 'text-cyan-500' : 'text-slate-400'}`}
           >
-            {category.status}
+            {isActive ? 'Active' : 'Planned'}
           </span>
         </div>
         {isActive && (
@@ -313,6 +319,14 @@ function AlgorithmCard({ category }: { category: Category }) {
           </div>
         )}
       </div>
+    </>
+  );
+
+  return isActive ? (
+    <Link href={category.path} className={className}>
+      {content}
     </Link>
+  ) : (
+    <div className={className}>{content}</div>
   );
 }

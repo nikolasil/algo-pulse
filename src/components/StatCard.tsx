@@ -38,10 +38,10 @@ export function StatCard({
               {Icon && (
                 <Icon
                   size={14}
-                  className={highlight ? 'text-success-400' : 'text-surface-500'}
+                  className={highlight ? 'text-success-400' : 'text-surface-400'}
                 />
               )}
-              <span className="text-xs font-medium text-surface-500 uppercase tracking-wide truncate">
+              <span className="text-xs font-medium text-surface-400 uppercase tracking-wide truncate">
                 {label}
               </span>
             </div>

@@ -23,7 +23,6 @@ import { Complexity } from '@/hooks/algorithms/general';
 export function useSearchingLogic() {
   const [algorithm, setAlgorithm] = useState<SearchAlgorithmType>('Linear');
   const [isBenchmarking, setIsBenchmarking] = useState(false);
-  const [showQuickReport, setShowQuickReport] = useState(false);
   const [history, setHistory] = useState<LogItem[]>([]);
   const [benchmarkData, setBenchmarkData] = useState<RawBenchmarkData[]>([]);
 
@@ -36,8 +35,6 @@ export function useSearchingLogic() {
     setAlgorithm,
     isBenchmarking,
     setIsBenchmarking,
-    showQuickReport,
-    setShowQuickReport,
     history,
     setHistory,
     benchmarkData,

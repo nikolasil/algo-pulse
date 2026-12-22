@@ -1,7 +1,9 @@
 'use client';
 
-import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
-import { atomDark } from 'react-syntax-highlighter/dist/esm/styles/prism';
+// Deep imports keep the full Prism language set out of the bundle
+import SyntaxHighlighter from 'react-syntax-highlighter/dist/esm/prism-light';
+import javascript from 'react-syntax-highlighter/dist/esm/languages/prism/javascript';
+import atomDark from 'react-syntax-highlighter/dist/esm/styles/prism/atom-dark';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Code2, Variable, Activity, ChevronDown, ChevronUp } from 'lucide-react';
 import { useState } from 'react';
@@ -21,6 +23,8 @@ interface Props {
 
 type SectionKey = 'code' | 'variables' | 'complexity';
 
+SyntaxHighlighter.registerLanguage('javascript', javascript);
+
 interface SectionHeaderProps {
   id: SectionKey;
   icon: React.ComponentType<{ size?: number; className?: string }>;
@@ -33,8 +37,10 @@ interface SectionHeaderProps {
 function SectionHeader({ id, icon: Icon, title, count, isExpanded, onToggle }: SectionHeaderProps) {
   return (
     <button
+      type="button"
       onClick={() => onToggle(id)}
-      className="flex items-center gap-2 w-full p-2 hover:bg-surface-800 rounded-lg transition-colors touch-target"
+      aria-expanded={isExpanded}
+      className="flex items-center gap-2 w-full p-2 hover:bg-surface-800 rounded-lg transition-colors touch-target focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-400"
     >
       <Icon size={14} className="text-primary-400" />
       <span className="flex-1 text-left text-xs font-medium text-surface-200">
@@ -46,9 +52,9 @@ function SectionHeader({ id, icon: Icon, title, count, isExpanded, onToggle }: S
         </span>
       )}
       {isExpanded ? (
-        <ChevronUp size={14} className="text-surface-500" />
+        <ChevronUp size={14} className="text-surface-400" />
       ) : (
-        <ChevronDown size={14} className="text-surface-500" />
+        <ChevronDown size={14} className="text-surface-400" />
       )}
     </button>
   );
@@ -89,7 +95,12 @@ export const CodeViewer = ({ data, activeLine, variables }: Props) => {
               exit={{ height: 0, opacity: 0 }}
               className="overflow-hidden"
             >
-              <div className="relative max-h-64 overflow-auto scrollbar-thin">
+              <div
+                tabIndex={0}
+                role="region"
+                aria-label="Source code"
+                className="relative max-h-64 overflow-auto scrollbar-thin focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-400"
+              >
                 <SyntaxHighlighter
                   language="javascript"
                   style={atomDark}
@@ -167,7 +178,7 @@ export const CodeViewer = ({ data, activeLine, variables }: Props) => {
                     </div>
                   ))
                 ) : (
-                  <div className="flex items-center justify-center p-4 text-xs text-surface-500 italic">
+                  <div className="flex items-center justify-center p-4 text-xs text-surface-400 italic">
                     No active variables
                   </div>
                 )}
@@ -197,20 +208,20 @@ export const CodeViewer = ({ data, activeLine, variables }: Props) => {
               >
                 <div className="p-3 space-y-2">
                   <div className="flex items-center justify-between p-2 rounded-lg bg-surface-800/30">
-                    <span className="text-xs text-surface-500">Time</span>
+                    <span className="text-xs text-surface-400">Time</span>
                     <span className="text-xs font-medium text-primary-400">
                       {data.complexity.average}
                     </span>
                   </div>
                   <div className="flex items-center justify-between p-2 rounded-lg bg-surface-800/30">
-                    <span className="text-xs text-surface-500">Space</span>
+                    <span className="text-xs text-surface-400">Space</span>
                     <span className="text-xs font-medium text-surface-300">
                       {data.complexity.space}
                     </span>
                   </div>
                   {data.complexity.best && (
                     <div className="flex items-center justify-between p-2 rounded-lg bg-surface-800/30">
-                      <span className="text-xs text-surface-500">Best</span>
+                      <span className="text-xs text-surface-400">Best</span>
                       <span className="text-xs font-medium text-success-400">
                         {data.complexity.best}
                       </span>
@@ -218,7 +229,7 @@ export const CodeViewer = ({ data, activeLine, variables }: Props) => {
                   )}
                   {data.complexity.worst && (
                     <div className="flex items-center justify-between p-2 rounded-lg bg-surface-800/30">
-                      <span className="text-xs text-surface-500">Worst</span>
+                      <span className="text-xs text-surface-400">Worst</span>
                       <span className="text-xs font-medium text-error-400">
                         {data.complexity.worst}
                       </span>

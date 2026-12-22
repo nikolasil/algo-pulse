@@ -16,7 +16,7 @@ export async function* inOrder(node: TreeNode | null): AsyncGenerator<unknown> {
   yield* inOrder(node.left);
 
   // Visit Logic
-  yield { activeNode: node, type: 'VISIT', line: 5 };
+  yield { activeNode: node, type: 'VISIT', line: 4 };
 
   yield* inOrder(node.right);
 }
@@ -30,7 +30,7 @@ export async function* preOrder(
 ): AsyncGenerator<unknown> {
   if (!node) return;
 
-  yield { activeNode: node, type: 'VISIT', line: 2 };
+  yield { activeNode: node, type: 'VISIT', line: 3 };
   yield* preOrder(node.left);
   yield* preOrder(node.right);
 }
@@ -46,7 +46,7 @@ export async function* postOrder(
 
   yield* postOrder(node.left);
   yield* postOrder(node.right);
-  yield { activeNode: node, type: 'VISIT', line: 8 };
+  yield { activeNode: node, type: 'VISIT', line: 5 };
 }
 
 export const treeCode = {
@@ -57,11 +57,13 @@ export const treeCode = {
   inOrder(node.right);
 }`,
   preOrder: `function preOrder(node) {
+  if (!node) return;
   visit(node);
   preOrder(node.left);
   preOrder(node.right);
 }`,
   postOrder: `function postOrder(node) {
+  if (!node) return;
   postOrder(node.left);
   postOrder(node.right);
   visit(node);

@@ -2,6 +2,8 @@ import { renderHook, act } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { useAlgorithm } from '@/hooks/useAlgorithm';
 import { bubbleSort } from '@/hooks/algorithms/sortingAlgorithms';
+import { binarySearch } from '@/hooks/algorithms/searchingAlgorithms';
+import { createPathfindingNode } from '@/hooks/algorithms/pathfindingAlgorithms';
 
 describe('useAlgorithm', () => {
   beforeEach(() => {
@@ -79,7 +81,6 @@ describe('useAlgorithm', () => {
     });
     
     // Test stepping backward
-    const initialArray = result.current.array;
     
     act(() => {
       result.current.stepBackward();
@@ -232,5 +233,162 @@ describe('useAlgorithm', () => {
     
     // Should be paused after stop
     expect(result.current.isPaused).toBe(true);
+  });
+
+  const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  async function* counter(length: number, pulls: number[] = []) {
+    for (let i = 0; i < length; i++) {
+      pulls.push(i);
+      yield { line: i + 1, array: [i], variables: { i } };
+    }
+  }
+
+  it('leaves a single run after stop then start', async () => {
+    const { result } = renderHook(() => useAlgorithm([0]));
+    const oldPulls: number[] = [];
+    const newPulls: number[] = [];
+    let first!: Promise<boolean>;
+    let second!: Promise<boolean>;
+
+    act(() => {
+      first = result.current.runSimulation(counter(20, oldPulls));
+    });
+    await tick(60);
+    act(() => {
+      result.current.stopSimulation();
+      second = result.current.runSimulation(counter(5, newPulls));
+    });
+    const pulledAtStop = oldPulls.length;
+    await tick(1000);
+
+    expect(oldPulls).toHaveLength(pulledAtStop);
+    expect(newPulls).toHaveLength(5);
+    await expect(first).resolves.toBe(false);
+    await expect(second).resolves.toBe(true);
+    expect(result.current.array).toEqual([4]);
+  });
+
+  it('replays history on resume after stepping back', async () => {
+    const { result } = renderHook(() => useAlgorithm([0]));
+    const pulls: number[] = [];
+    const generator = counter(6, pulls);
+    const seen: number[] = [];
+    let run!: Promise<boolean>;
+    let resumed!: Promise<boolean>;
+
+    act(() => {
+      run = result.current.runSimulation(generator);
+    });
+    await tick(120);
+    act(() => result.current.togglePause());
+    expect(result.current.status).toBe('paused');
+    expect(result.current.activeLine).toBe(3);
+
+    act(() => result.current.stepBackward());
+    act(() => result.current.stepBackward());
+    expect(result.current.activeLine).toBe(1);
+    await act(() => result.current.stepForward());
+    expect(result.current.activeLine).toBe(2);
+    expect(pulls).toHaveLength(3);
+
+    act(() => {
+      resumed = result.current.runSimulation(generator, (v) => seen.push(v));
+    });
+    await expect(resumed).resolves.toBe(false);
+    for (let i = 0; i < 20; i++) {
+      await tick(50);
+      if (result.current.status === 'running') {
+        seen.push(result.current.activeLine);
+      }
+    }
+
+    expect([...new Set(seen)]).toEqual([3, 4, 5, 6]);
+    expect(pulls).toEqual([0, 1, 2, 3, 4, 5]);
+    await expect(run).resolves.toBe(true);
+  });
+
+  it('keeps final values after completion', async () => {
+    const { result } = renderHook(() => useAlgorithm([3, 2, 1]));
+    let run!: Promise<boolean>;
+
+    act(() => {
+      run = result.current.runSimulation(bubbleSort({ array: [3, 2, 1] }));
+    });
+    expect(result.current.hasGenerator).toBe(true);
+    await tick(5000);
+
+    await expect(run).resolves.toBe(true);
+    expect(result.current.array).toEqual([1, 2, 3]);
+    expect(result.current.status).toBe('done');
+    expect(result.current.hasGenerator).toBe(false);
+    expect(result.current.isPaused).toBe(true);
+    expect(result.current.generatorRef.current).toBeNull();
+    expect(result.current.comparing).toEqual([]);
+  });
+
+  it('tracks found and range through stepping, completion and reset', async () => {
+    const { result } = renderHook(() => useAlgorithm([1, 2, 3, 4, 5]));
+
+    act(() => {
+      result.current.startStepByStep(
+        binarySearch({ array: [1, 2, 3, 4, 5], target: 4 }),
+      );
+    });
+    for (let i = 0; i < 20 && result.current.found === null; i++) {
+      await act(() => result.current.stepForward());
+    }
+    expect(result.current.found).toBe(3);
+    expect(result.current.range).toEqual([3, 4]);
+
+    act(() => result.current.stepBackward());
+    expect(result.current.found).toBeNull();
+    await act(() => result.current.stepForward());
+    await act(() => result.current.stepForward());
+
+    expect(result.current.status).toBe('done');
+    expect(result.current.found).toBe(3);
+    expect(result.current.range).toEqual([3, 4]);
+
+    act(() => result.current.stopSimulation());
+    expect(result.current.found).toBeNull();
+    expect(result.current.range).toBeNull();
+    expect(result.current.status).toBe('idle');
+  });
+
+  it('snapshots grids without following previousNode', async () => {
+    const { result } = renderHook(() => useAlgorithm([]));
+    const node = createPathfindingNode(0, 0);
+    node.previousNode = node; // would make JSON serialisation throw
+    async function* gen() {
+      yield { line: 1, grid: [[node]], variables: {} };
+      yield { line: 2, variables: { result: 'Path found' } };
+    }
+
+    act(() => result.current.startStepByStep(gen()));
+    await act(() => result.current.stepForward());
+    const first = result.current.grid;
+    await act(() => result.current.stepForward());
+
+    expect(first[0][0].previousNode).toBeNull();
+    expect(result.current.grid).toBe(first);
+    expect(result.current.variables).toEqual({ result: 'Path found' });
+  });
+
+  it('stops pulling after unmount', async () => {
+    const { result, unmount } = renderHook(() => useAlgorithm([0]));
+    const pulls: number[] = [];
+    let run!: Promise<boolean>;
+
+    act(() => {
+      run = result.current.runSimulation(counter(20, pulls));
+    });
+    await tick(60);
+    unmount();
+    const pulled = pulls.length;
+    await tick(1000);
+
+    expect(pulls).toHaveLength(pulled);
+    await expect(run).resolves.toBe(false);
   });
 });

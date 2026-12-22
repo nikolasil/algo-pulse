@@ -81,33 +81,44 @@ export interface SortStep {
 
 // --- BUBBLE SORT ---
 export const bubbleSortTraceCode = `function bubbleSort(arr) {
-  for (let i = 0; i < n; i++) {
+  const n = arr.length;
+  for (let i = 0; i < n - 1; i++) {
+    let swapped = false;
     for (let j = 0; j < n - i - 1; j++) {
       if (arr[j] > arr[j + 1]) {
         swap(arr, j, j + 1);
+        swapped = true;
       }
     }
+    if (!swapped) break;
   }
 }`;
 
 export async function* bubbleSort(input: SortInput): AsyncGenerator<SortStep> {
   const array = input.array;
   const n = array.length;
-  for (let i = 0; i < n; i++) {
-    yield { line: 2, variables: { i, n } };
+  for (let i = 0; i < n - 1; i++) {
+    yield { line: 3, variables: { i, n } };
+    let swapped = false;
     for (let j = 0; j < n - i - 1; j++) {
-      yield { line: 3, comparing: [j, j + 1], variables: { i, j, n } };
+      yield {
+        line: 6,
+        comparing: [j, j + 1],
+        variables: { i, j, n, swapped },
+      };
       if (array[j] > array[j + 1]) {
-        yield { line: 4, comparing: [j, j + 1], variables: { i, j, n } };
         [array[j], array[j + 1]] = [array[j + 1], array[j]];
+        swapped = true;
         yield {
-          line: 5,
+          line: 7,
           array: [...array],
           comparing: [j, j + 1],
-          variables: { i, j, n },
+          variables: { i, j, n, swapped },
         };
       }
     }
+    yield { line: 11, variables: { i, n, swapped } };
+    if (!swapped) break;
   }
 }
 
@@ -133,7 +144,11 @@ export async function* quickSort(
   end: number = input.array.length - 1,
 ): AsyncGenerator<SortStep> {
   const array = input.array;
-  yield { line: 2, range: [start, end], variables: { start, end } };
+  yield {
+    line: 2,
+    range: start <= end ? [start, end] : undefined,
+    variables: { start, end },
+  };
   if (start >= end) return;
 
   yield { line: 3, variables: { start, end } };
@@ -207,7 +222,11 @@ export async function* mergeSort(
   end: number = input.array.length - 1,
 ): AsyncGenerator<SortStep> {
   const array = input.array;
-  yield { line: 2, range: [start, end], variables: { start, end } };
+  yield {
+    line: 2,
+    range: start <= end ? [start, end] : undefined,
+    variables: { start, end },
+  };
   if (start >= end) return;
 
   const mid = Math.floor((start + end) / 2);
@@ -223,6 +242,9 @@ export async function* mergeSort(
   yield* merge(array, start, mid, end);
 }
 
+// The slots between k and the right cursor are stale copies, so the unmerged
+// left values are kept there. The bars stay a permutation of the input, and
+// k / mid + 1 + j are exactly the two values being compared.
 async function* merge(
   arr: number[],
   start: number,
@@ -237,8 +259,8 @@ async function* merge(
 
   while (i < left.length && j < right.length) {
     yield {
-      line: 13,
-      comparing: [start + i, mid + 1 + j],
+      line: 14,
+      comparing: [k, mid + 1 + j],
       variables: { i, j, k, leftVal: left[i], rightVal: right[j] },
     };
     if (left[i] <= right[j]) {
@@ -246,13 +268,16 @@ async function* merge(
       yield {
         line: 14,
         array: [...arr],
+        comparing: [k],
         variables: { i, j, k, leftVal: left[i - 1] },
       };
     } else {
       arr[k] = right[j++];
+      for (let p = i; p < left.length; p++) arr[k + 1 + p - i] = left[p];
       yield {
         line: 15,
         array: [...arr],
+        comparing: [k],
         variables: { i, j, k, rightVal: right[j - 1] },
       };
     }
@@ -284,6 +309,7 @@ async function* merge(
 
 // --- SELECTION SORT ---
 export const selectionSortTraceCode = `function selectionSort(arr) {
+  const n = arr.length;
   for (let i = 0; i < n; i++) {
     let min = i;
     for (let j = i + 1; j < n; j++) {
@@ -301,27 +327,22 @@ export async function* selectionSort(
   const array = input.array;
   const n = array.length;
   for (let i = 0; i < n; i++) {
-    yield { line: 2, pivot: i, variables: { i, n } };
+    yield { line: 3, pivot: i, variables: { i, n } };
     let minIdx = i;
+    yield { line: 4, pivot: i, variables: { i, minIdx } };
 
     for (let j = i + 1; j < n; j++) {
       yield {
-        line: 4,
+        line: 6,
         comparing: [j, minIdx],
         pivot: i,
         variables: { i, j, minIdx },
       };
 
       if (array[j] < array[minIdx]) {
-        yield {
-          line: 5,
-          comparing: [j, minIdx],
-          pivot: i,
-          variables: { i, j, minIdx },
-        };
         minIdx = j;
         yield {
-          line: 6,
+          line: 7,
           comparing: [j],
           pivot: i,
           variables: { i, j, minIdx },
@@ -330,10 +351,10 @@ export async function* selectionSort(
     }
 
     if (minIdx !== i) {
-      yield { line: 9, comparing: [i, minIdx], variables: { i, minIdx } };
+      yield { line: 10, comparing: [i, minIdx], variables: { i, minIdx } };
       [array[i], array[minIdx]] = [array[minIdx], array[i]];
       yield {
-        line: 9,
+        line: 10,
         array: [...array],
         comparing: [i, minIdx],
         variables: { i, minIdx },
@@ -344,6 +365,7 @@ export async function* selectionSort(
 
 // --- INSERTION SORT ---
 export const insertionSortTraceCode = `function insertionSort(arr) {
+  const n = arr.length;
   for (let i = 1; i < n; i++) {
     let key = arr[i];
     let j = i - 1;
@@ -361,11 +383,11 @@ export async function* insertionSort(
   const array = input.array;
   const n = array.length;
   for (let i = 1; i < n; i++) {
-    yield { line: 2, pivot: i, variables: { i, n } };
+    yield { line: 3, pivot: i, variables: { i, n } };
     const key = array[i];
     let j = i - 1;
     yield {
-      line: 3,
+      line: 4,
       comparing: [i],
       pivot: i,
       variables: { i, j, key },
@@ -373,7 +395,7 @@ export async function* insertionSort(
 
     while (j >= 0) {
       yield {
-        line: 5,
+        line: 6,
         comparing: [j],
         pivot: i,
         variables: { i, j, key },
@@ -381,7 +403,7 @@ export async function* insertionSort(
       if (array[j] > key) {
         array[j + 1] = array[j];
         yield {
-          line: 6,
+          line: 7,
           array: [...array],
           comparing: [j, j + 1],
           variables: { i, j, key },
@@ -393,7 +415,7 @@ export async function* insertionSort(
     }
     array[j + 1] = key;
     yield {
-      line: 9,
+      line: 10,
       array: [...array],
       pivot: j + 1,
       variables: { i, j: j + 1, key },
@@ -404,9 +426,9 @@ export async function* insertionSort(
 // --- HEAP SORT ---
 export const heapSortTraceCode = `function heapSort(arr) {
   const n = arr.length;
-  for (let i = n / 2 - 1; i >= 0; i--) 
+  for (let i = Math.floor(n / 2) - 1; i >= 0; i--)
     heapify(arr, n, i);
-  
+
   for (let i = n - 1; i > 0; i--) {
     swap(arr, 0, i);
     heapify(arr, i, 0);
@@ -458,13 +480,13 @@ async function* heapify(
   const left = 2 * i + 1;
   const right = 2 * i + 2;
   yield {
-    line: 12,
+    line: 13,
     variables: { i, n, largest, left, right },
   };
 
   if (left < n) {
     yield {
-      line: 14,
+      line: 15,
       comparing: [left, largest],
       variables: { i, n, largest, left },
     };
@@ -475,7 +497,7 @@ async function* heapify(
 
   if (right < n) {
     yield {
-      line: 15,
+      line: 16,
       comparing: [right, largest],
       variables: { i, n, largest, right },
     };
@@ -485,28 +507,29 @@ async function* heapify(
   }
 
   if (largest !== i) {
-    yield { line: 16, variables: { i, n, largest } };
+    yield { line: 17, variables: { i, n, largest } };
     [arr[i], arr[largest]] = [arr[largest], arr[i]];
     yield {
-      line: 17,
+      line: 18,
       array: [...arr],
       comparing: [i, largest],
       variables: { i, n, largest },
     };
 
-    yield { line: 18, variables: { i, n, largest } };
+    yield { line: 19, variables: { i, n, largest } };
     yield* heapify(arr, n, largest);
   }
 }
 
 // --- SHELL SORT ---
 export const shellSortTraceCode = `function shellSort(arr) {
-  for (let gap = n/2; gap > 0; gap /= 2) {
+  const n = arr.length;
+  for (let gap = Math.floor(n / 2); gap > 0; gap = Math.floor(gap / 2)) {
     for (let i = gap; i < n; i++) {
       let temp = arr[i];
       let j;
-      for (j = i; j >= gap && arr[j-gap] > temp; j -= gap)
-        arr[j] = arr[j-gap];
+      for (j = i; j >= gap && arr[j - gap] > temp; j -= gap)
+        arr[j] = arr[j - gap];
       arr[j] = temp;
     }
   }
@@ -516,27 +539,26 @@ export async function* shellSort(input: SortInput): AsyncGenerator<SortStep> {
   const array = input.array;
   const n = array.length;
   for (let gap = Math.floor(n / 2); gap > 0; gap = Math.floor(gap / 2)) {
-    yield { line: 2, pivot: gap, variables: { gap, n } };
+    yield { line: 3, variables: { gap, n } };
     for (let i = gap; i < n; i++) {
       const temp = array[i];
       let j = i;
       yield {
-        line: 4,
+        line: 5,
         comparing: [i],
-        pivot: gap,
         variables: { gap, i, temp },
       };
 
       while (j >= gap) {
         yield {
-          line: 6,
+          line: 7,
           comparing: [j - gap, j],
           variables: { gap, i, j, temp },
         };
         if (array[j - gap] > temp) {
           array[j] = array[j - gap];
           yield {
-            line: 7,
+            line: 8,
             array: [...array],
             comparing: [j, j - gap],
             variables: { gap, i, j, temp },
@@ -548,7 +570,7 @@ export async function* shellSort(input: SortInput): AsyncGenerator<SortStep> {
       }
       array[j] = temp;
       yield {
-        line: 8,
+        line: 9,
         array: [...array],
         variables: { gap, i, j, temp },
       };
@@ -558,21 +580,26 @@ export async function* shellSort(input: SortInput): AsyncGenerator<SortStep> {
 
 // --- COCKTAIL SHAKER SORT ---
 export const cocktailSortTraceCode = `function cocktailSort(arr) {
+  let start = 0, end = arr.length - 1;
   let swapped = true;
   while (swapped) {
     swapped = false;
-    for (let i = 0; i < n - 1; i++) {
-      if (arr[i] > arr[i+1]) { 
-        swap(i, i+1); swapped = true; 
+    for (let i = start; i < end; i++) {
+      if (arr[i] > arr[i + 1]) {
+        swap(arr, i, i + 1);
+        swapped = true;
       }
     }
     if (!swapped) break;
     swapped = false;
-    for (let i = n - 2; i >= 0; i--) {
-      if (arr[i] > arr[i+1]) { 
-        swap(i, i+1); swapped = true; 
+    end--;
+    for (let i = end - 1; i >= start; i--) {
+      if (arr[i] > arr[i + 1]) {
+        swap(arr, i, i + 1);
+        swapped = true;
       }
     }
+    start++;
   }
 }`;
 
@@ -585,11 +612,11 @@ export async function* cocktailSort(
   let end = array.length - 1;
 
   while (swapped) {
-    yield { line: 3, variables: { swapped, start, end } };
+    yield { line: 4, variables: { swapped, start, end } };
     swapped = false;
     for (let i = start; i < end; i++) {
       yield {
-        line: 6,
+        line: 7,
         comparing: [i, i + 1],
         variables: { swapped, start, end, i },
       };
@@ -597,7 +624,7 @@ export async function* cocktailSort(
         [array[i], array[i + 1]] = [array[i + 1], array[i]];
         swapped = true;
         yield {
-          line: 7,
+          line: 8,
           array: [...array],
           comparing: [i, i + 1],
           variables: { swapped, start, end, i },
@@ -605,14 +632,14 @@ export async function* cocktailSort(
       }
     }
     if (!swapped) {
-      yield { line: 9, variables: { swapped } };
+      yield { line: 12, variables: { swapped } };
       break;
     }
     swapped = false;
     end--;
     for (let i = end - 1; i >= start; i--) {
       yield {
-        line: 12,
+        line: 16,
         comparing: [i, i + 1],
         variables: { swapped, start, end, i },
       };
@@ -620,7 +647,7 @@ export async function* cocktailSort(
         [array[i], array[i + 1]] = [array[i + 1], array[i]];
         swapped = true;
         yield {
-          line: 13,
+          line: 17,
           array: [...array],
           comparing: [i, i + 1],
           variables: { swapped, start, end, i },
@@ -633,13 +660,14 @@ export async function* cocktailSort(
 
 // --- GNOME SORT ---
 export const gnomeSortTraceCode = `function gnomeSort(arr) {
+  const n = arr.length;
   let index = 0;
   while (index < n) {
-    if (index == 0 || arr[index] >= arr[index-1]) {
-        index++;
-    } else { 
-        swap(index, index-1); 
-        index--; 
+    if (index === 0 || arr[index] >= arr[index - 1]) {
+      index++;
+    } else {
+      swap(arr, index, index - 1);
+      index--;
     }
   }
 }`;
@@ -649,12 +677,12 @@ export async function* gnomeSort(input: SortInput): AsyncGenerator<SortStep> {
   let index = 0;
   const n = array.length;
   while (index < n) {
-    yield { line: 3, variables: { index, n } };
+    yield { line: 4, variables: { index, n } };
     if (index === 0) {
       index++;
     } else {
       yield {
-        line: 4,
+        line: 5,
         comparing: [index, index - 1],
         variables: { index, n },
       };
@@ -663,7 +691,7 @@ export async function* gnomeSort(input: SortInput): AsyncGenerator<SortStep> {
       } else {
         [array[index], array[index - 1]] = [array[index - 1], array[index]];
         yield {
-          line: 7,
+          line: 8,
           array: [...array],
           comparing: [index, index - 1],
           variables: { index, n },
@@ -683,7 +711,7 @@ export const combSortTraceCode = `function combSort(arr) {
   while (!sorted) {
     gap = Math.floor(gap / shrink);
     if (gap <= 1) { gap = 1; sorted = true; }
-    
+
     for (let i = 0; i + gap < arr.length; i++) {
       if (arr[i] > arr[i + gap]) {
         swap(arr, i, i + gap);
@@ -708,16 +736,15 @@ export async function* combSort(input: SortInput): AsyncGenerator<SortStep> {
     }
     for (let i = 0; i + gap < array.length; i++) {
       yield {
-        line: 10,
+        line: 11,
         comparing: [i, i + gap],
-        pivot: gap,
         variables: { gap, sorted, i },
       };
       if (array[i] > array[i + gap]) {
         [array[i], array[i + gap]] = [array[i + gap], array[i]];
         sorted = false;
         yield {
-          line: 11,
+          line: 12,
           array: [...array],
           comparing: [i, i + gap],
           variables: { gap, sorted, i },
@@ -729,6 +756,7 @@ export async function* combSort(input: SortInput): AsyncGenerator<SortStep> {
 
 // --- COUNTING SORT ---
 export const countingSortTraceCode = `function countingSort(arr) {
+  if (arr.length === 0) return;
   const max = Math.max(...arr);
   const min = Math.min(...arr);
   const count = new Array(max - min + 1).fill(0);
@@ -746,41 +774,57 @@ export const countingSortTraceCode = `function countingSort(arr) {
   }
 }`;
 
+// Widest value range that is walked one integer at a time.
+const MAX_COUNTING_RANGE = 1000;
+
 export async function* countingSort(
   input: SortInput,
 ): AsyncGenerator<SortStep> {
   const array = input.array;
-  const max = Math.max(...array);
-  const min = Math.min(...array);
-  const count = new Array(max - min + 1).fill(0);
+  if (array.length === 0) {
+    yield { line: 2, variables: { n: 0 } };
+    return;
+  }
+  const max = array.reduce((a, b) => Math.max(a, b));
+  const min = array.reduce((a, b) => Math.min(a, b));
+  // Floats or a huge range can't index a dense count array, so only the
+  // distinct values are counted and walked in ascending order.
+  const dense =
+    array.every(Number.isInteger) && max - min <= MAX_COUNTING_RANGE;
+  const count = new Map<number, number>();
+  const countOf = (value: number) => count.get(value) ?? 0;
 
-  yield { line: 2, variables: { max, min } };
+  yield {
+    line: 3,
+    variables: dense
+      ? { max, min }
+      : { max, min, note: 'Counting distinct values only' },
+  };
 
   for (let i = 0; i < array.length; i++) {
-    yield {
-      line: 6,
-      comparing: [i],
-      variables: { i, val: array[i], min },
-    };
-    count[array[i] - min]++;
-    yield {
-      line: 7,
-      variables: { i, val: array[i], count: count[array[i] - min] },
-    };
+    const val = array[i];
+    yield { line: 7, comparing: [i], variables: { i, val, min } };
+    count.set(val, countOf(val) + 1);
+    yield { line: 8, variables: { i, val, count: countOf(val) } };
   }
 
+  const keys = dense
+    ? Array.from({ length: max - min + 1 }, (_, offset) => min + offset)
+    : [...count.keys()].sort((a, b) => a - b);
+
   let z = 0;
-  for (let i = min; i <= max; i++) {
-    yield { line: 11, variables: { i, z, min, max } };
-    while (count[i - min] > 0) {
-      yield { line: 12, variables: { i, z, count: count[i - min] } };
+  for (const i of keys) {
+    yield { line: 12, variables: { i, z, min, max } };
+    let remaining = countOf(i);
+    while (remaining > 0) {
+      yield { line: 13, variables: { i, z, count: remaining } };
       array[z++] = i;
-      count[i - min]--;
+      remaining--;
       yield {
-        line: 13,
+        line: 14,
         array: [...array],
         comparing: [z - 1],
-        variables: { i, z, count: count[i - min] },
+        variables: { i, z, count: remaining },
       };
     }
   }

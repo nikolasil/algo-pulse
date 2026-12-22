@@ -38,6 +38,9 @@ const mockProps = {
   onTargetChange: vi.fn(),
 };
 
+const openAdvanced = (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(screen.getByRole('button', { name: /advanced/i }));
+
 describe('ControlPanel', () => {
   it('should render all control buttons', () => {
     render(<ControlPanel {...mockProps} />);
@@ -88,46 +91,126 @@ describe('ControlPanel', () => {
     expect(mockProps.onStepBack).toHaveBeenCalled();
   });
 
-  it('should handle speed slider changes', async () => {
-    const user = userEvent.setup();
+  it('should handle speed slider changes', () => {
     render(<ControlPanel {...mockProps} />);
     
-    const speedSlider = screen.getByRole('slider', { name: '' });
+    const speedSlider = screen.getByRole('slider', { name: /speed/i });
     // Use fireEvent to change the slider value
     fireEvent.change(speedSlider, { target: { value: '75' } });
     
     expect(mockProps.onSpeedChange).toHaveBeenCalledWith(75);
   });
 
-  it('should open data menu when clicked', async () => {
+  it('should toggle the data section', async () => {
     const user = userEvent.setup();
-    // Set hasGenerator to false so the menu is not disabled
     render(<ControlPanel {...mockProps} hasGenerator={false} />);
-    
-    const dataMenuButton = screen.getByRole('button', { name: /array ops/i });
-    expect(dataMenuButton).not.toBeDisabled();
-    await user.click(dataMenuButton);
-    
-    // After clicking, the menu should be open (we can check by looking for menu content)
-    // The dropdown renders in a portal, so we check for the button's active state
-    expect(dataMenuButton).toHaveClass('bg-cyan-900/40');
+
+    const header = screen.getByRole('button', { name: /^data/i });
+    expect(header).toHaveAttribute('aria-expanded', 'false');
+    await user.click(header);
+
+    expect(header).toHaveAttribute('aria-expanded', 'true');
+    expect(
+      screen.getByRole('button', { name: /shuffle/i }),
+    ).toBeInTheDocument();
   });
 
-  it('should handle benchmark button click', async () => {
+  it('should run a quick benchmark from the compare menu', async () => {
     const user = userEvent.setup();
-    // The Compare button is disabled when hasGenerator is false or when isBenchmarking is true
-    // It needs hasGenerator=true AND isBenchmarking=false to be enabled
-    render(<ControlPanel {...mockProps} hasGenerator={true} isBenchmarking={false} isPaused={true} />);
-    
-    const benchmarkButton = screen.getByRole('button', { name: /compare/i });
-    // The button may be disabled depending on component logic
-    if (!(benchmarkButton as HTMLButtonElement).disabled) {
-      await user.click(benchmarkButton);
-      expect(mockProps.onQuickBenchmark).toHaveBeenCalled();
-    } else {
-      // If disabled, just verify it exists
-      expect(benchmarkButton).toBeInTheDocument();
-    }
+    render(<ControlPanel {...mockProps} hasGenerator={false} />);
+
+    await openAdvanced(user);
+    await user.click(screen.getByRole('button', { name: /compare/i }));
+    await user.click(screen.getByRole('button', { name: /quick comparison/i }));
+
+    expect(mockProps.onQuickBenchmark).toHaveBeenCalled();
+  });
+
+  it('should close the compare menu on Escape', async () => {
+    const user = userEvent.setup();
+    render(<ControlPanel {...mockProps} hasGenerator={false} />);
+
+    await openAdvanced(user);
+    const compare = screen.getByRole('button', { name: /compare/i });
+    await user.click(compare);
+    expect(compare).toHaveAttribute('aria-expanded', 'true');
+    await user.keyboard('{Escape}');
+
+    expect(compare).toHaveAttribute('aria-expanded', 'false');
+    expect(compare).toHaveFocus();
+  });
+
+  it('should resync manual input when the data changes', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <ControlPanel {...mockProps} hasGenerator={false} currentArray={[]} />,
+    );
+    await openAdvanced(user);
+    rerender(
+      <ControlPanel
+        {...mockProps}
+        hasGenerator={false}
+        currentArray={[4, 2]}
+      />,
+    );
+
+    expect(screen.getByLabelText(/manual input/i)).toHaveValue('[4,2]');
+  });
+
+  it('should submit valid manual input', async () => {
+    const user = userEvent.setup();
+    render(<ControlPanel {...mockProps} hasGenerator={false} />);
+    await openAdvanced(user);
+
+    const input = screen.getByLabelText(/manual input/i);
+    await user.clear(input);
+    await user.type(input, '[[9,0,999]');
+    await user.click(screen.getByRole('button', { name: /^set$/i }));
+
+    expect(mockProps.onManualUpdate).toHaveBeenCalledWith('[9,0,999]');
+  });
+
+  it.each(['[]', '[1.5]', '[-1]', '[1000]', '["1"]', 'nope'])(
+    'should reject manual input %s',
+    async (text) => {
+      const user = userEvent.setup();
+      const onManualUpdate = vi.fn();
+      render(
+        <ControlPanel
+          {...mockProps}
+          hasGenerator={false}
+          onManualUpdate={onManualUpdate}
+        />,
+      );
+      await openAdvanced(user);
+
+      fireEvent.change(screen.getByLabelText(/manual input/i), {
+        target: { value: text },
+      });
+      await user.click(screen.getByRole('button', { name: /^set$/i }));
+
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      expect(onManualUpdate).not.toHaveBeenCalled();
+    },
+  );
+
+  it('should let the target field be cleared without sending 0', async () => {
+    const user = userEvent.setup();
+    const onTargetChange = vi.fn();
+    render(
+      <ControlPanel
+        {...mockProps}
+        hasGenerator={false}
+        isSearch={true}
+        onTargetChange={onTargetChange}
+      />,
+    );
+
+    const target = screen.getByLabelText(/target/i);
+    await user.clear(target);
+
+    expect(target).toHaveValue(null);
+    expect(onTargetChange).not.toHaveBeenCalled();
   });
 
   it('should disable prev/next buttons when no generator is present', () => {
@@ -151,17 +234,14 @@ describe('ControlPanel', () => {
     render(<ControlPanel {...mockProps} speed={75} />);
     
     // Speed is displayed in a span next to the slider
-    const speedDisplay = screen.getByText('75');
+    const speedDisplay = screen.getByText('75ms');
     expect(speedDisplay).toBeInTheDocument();
   });
 
   it('should display current size value when sizeShower is true', () => {
-    render(<ControlPanel {...mockProps} size={25} sizeShower={true} viewMode={undefined} />);
-    
-    // Size value is displayed in the size slider section
-    // The component displays it in the dropdown menu which may render in a portal
-    // So we just verify the component renders without errors
-    expect(screen.getByRole('button', { name: /array ops/i })).toBeInTheDocument();
+    render(<ControlPanel {...mockProps} size={25} />);
+
+    expect(screen.getByText('25 items')).toBeInTheDocument();
   });
 
   it('should handle step by step mode', async () => {
@@ -169,7 +249,7 @@ describe('ControlPanel', () => {
     // Step button only appears when hasGenerator is false
     render(<ControlPanel {...mockProps} hasGenerator={false} />);
     
-    const stepByStepButton = screen.getByRole('button', { name: /step/i });
+    const stepByStepButton = screen.getByRole('button', { name: 'Step' });
     await user.click(stepByStepButton);
     
     expect(mockProps.onStartStepByStep).toHaveBeenCalled();

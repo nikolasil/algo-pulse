@@ -10,6 +10,8 @@ import {
   greedyTraceCode,
   bfs,
   bfsTraceCode,
+  createPathfindingNode,
+  PathfindingNode,
   dfs,
   dfsTraceCode,
   PathfindingHeuristicType,
@@ -102,3 +104,95 @@ export function createAlgoData(
       };
   }
 }
+
+export interface GridSize {
+  rows: number;
+  cols: number;
+}
+
+export const getEndpoints = ({ rows, cols }: GridSize) => ({
+  startPos: { row: 1, col: 1 },
+  endPos: { row: rows - 2, col: cols - 2 },
+});
+
+export const createGrid = ({ rows, cols }: GridSize) =>
+  Array.from({ length: rows }, (_, r) =>
+    Array.from({ length: cols }, (_, c) => createPathfindingNode(r, c)),
+  );
+
+/** A copy with the walls and mud kept and all search state cleared. */
+export const resetGrid = (grid: PathfindingNode[][]) =>
+  grid.map((row) =>
+    row.map((node) => ({
+      ...createPathfindingNode(node.row, node.col),
+      isWall: node.isWall,
+      isMud: node.isMud,
+    })),
+  );
+
+/**
+ * Depth-first maze carved in steps of two from (1,1). Both sizes must be odd,
+ * otherwise the end cell lies on the closed lattice and cannot be reached.
+ */
+export const createMaze = (size: GridSize) => {
+  const { rows, cols } = size;
+  const grid = createGrid(size);
+  grid.flat().forEach((node) => (node.isWall = true));
+
+  const stack: [number, number][] = [[1, 1]];
+  grid[1][1].isWall = false;
+
+  while (stack.length > 0) {
+    const [r, c] = stack[stack.length - 1];
+    const neighbors = [
+      [0, 2],
+      [0, -2],
+      [2, 0],
+      [-2, 0],
+    ]
+      .map(([dr, dc]) => [r + dr, c + dc])
+      .filter(
+        ([nr, nc]) =>
+          nr > 0 &&
+          nr < rows - 1 &&
+          nc > 0 &&
+          nc < cols - 1 &&
+          grid[nr][nc].isWall,
+      );
+
+    if (neighbors.length === 0) {
+      stack.pop();
+      continue;
+    }
+
+    const [nr, nc] = neighbors[Math.floor(Math.random() * neighbors.length)];
+    grid[nr][nc].isWall = false;
+    grid[(r + nr) / 2][(c + nc) / 2].isWall = false;
+    stack.push([nr, nc]);
+  }
+
+  return grid;
+};
+
+/** A generator over its own clean copy of `grid`. */
+export const createSearchRun = (
+  algorithm: PathfindingAlgorithmType,
+  heuristic: PathfindingHeuristicType,
+  grid: PathfindingNode[][],
+) => {
+  const copy = resetGrid(grid);
+  const { startPos, endPos } = getEndpoints({
+    rows: copy.length,
+    cols: copy[0].length,
+  });
+  const data = createAlgoData(algorithm) as PathfindingAlgoData<{
+    heuristic: PathfindingHeuristicType;
+  }>;
+
+  return data.gen({
+    grid: copy,
+    startNode: copy[startPos.row][startPos.col],
+    endNode: copy[endPos.row][endPos.col],
+    options: { heuristic },
+  });
+};

@@ -1,14 +1,44 @@
 # 💠 ALGO PULSE | Visual Algorithm
 
-**Algo Pulse** is a high-performance, interactive visualizer designed to demystify complex computational logic. Built aesthetic, it combines real-time data visualization, auditory sonification, and live code execution tracing.
+**Live demo:** https://algo-pulse-peach.vercel.app
+
+**Algo Pulse** is a high-performance, interactive visualizer designed to demystify complex computational logic. It combines real-time data visualization, auditory sonification, and live code execution tracing.
 
 ## ⚡ Core Features
 
-* **📊 Multi-Module Visualizers**: Support for Sorting (Bubble, Quick, Merge, Selection, Insertion) and Pathfinding (Dijkstra, A*).
+* **📊 Multi-Module Visualizers**: Sorting, searching and pathfinding (full list below).
 * **💻 Live Code Trace**: Execution flow visualized through React Syntax Highlighter, synchronized with the current step of the algorithm.
-* **⏱️ Benchmark Mode**: Real-time telemetry tracking comparisons between $O(n^2)$ and $O(n \log n)$ algorithms on identical datasets.
-* **📜 Telemetry History**: Persistent results panel tracking execution time (ms), swap counts, and comparison metrics.
+* **⏱️ Benchmark Mode**: Compare the run time of different algorithms on identical datasets.
+* **📜 Telemetry History**: A results panel listing the runs from the current session.
 * **📱 Adaptive UI**: Fully responsive, dark-themed dashboard built with Tailwind CSS and Framer Motion for smooth transitions.
+
+## 🧮 Algorithms
+
+| Module | Algorithms |
+| --- | --- |
+| Sorting (11) | Bubble, Quick, Merge, Selection, Insertion, Heap, Shell, Cocktail Shaker, Gnome, Comb, Counting |
+| Searching (5) | Linear, Binary, Jump, Interpolation, Exponential |
+| Pathfinding (5) | Dijkstra, A\*, Greedy Best-First, BFS, DFS |
+
+A\* and Greedy Best-First let you choose a Manhattan or Euclidean heuristic. Tree, graph and linked-list modules are planned.
+
+## 🚀 Getting Started
+
+Requires Node.js 20.9 or newer.
+
+```bash
+npm install
+npm run dev      # http://localhost:3000
+```
+
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Development server |
+| `npm run build` | Production build |
+| `npm run start` | Serve the production build |
+| `npm run lint` | ESLint |
+| `npm test` | Vitest in watch mode (`npm test -- --run` for a single pass) |
+| `npm test -- <path>` | Run one test file |
 
 ## 🛠️ Technical Stack
 
@@ -18,6 +48,24 @@
 * **Audio**: Web Audio API (OscillatorNode / GainNode)
 * **Styling**: Tailwind CSS
 * **Icons**: Lucide React
+* **Testing**: Vitest + Testing Library
 
 ## ⚙️ How it Works: The Generator Pattern
 To allow users to pause, rewind, or step through algorithms, Algo Pulse utilizes ES6 Generators. Instead of a standard loop, each algorithm yields a "Snapshot" of the current state:
+
+```ts
+export async function* bubbleSort({ array }: SortInput): AsyncGenerator<SortStep> {
+  // ...
+  yield { line: 4, comparing: [j, j + 1], variables: { i, j } };
+  // ...
+}
+```
+
+`useAlgorithm` consumes these steps, keeps a history of them, and drives the visualizer and code trace.
+
+## 📁 Project Structure
+
+* `src/app/`: pages, layouts and metadata
+* `src/components/`: UI components and visualizers
+* `src/hooks/`: playback, audio and page logic (`algorithms/` holds the generators)
+* `tests/`: Vitest suites

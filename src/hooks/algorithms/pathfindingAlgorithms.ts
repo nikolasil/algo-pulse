@@ -115,6 +115,13 @@ const getDistance = (
   return type === 'Manhattan' ? d1 + d2 : Math.sqrt(d1 * d1 + d2 * d2);
 };
 
+const getMoveCost = (node: PathfindingNode) => (node.isMud ? 5 : 1);
+
+const noPathStep = (line: number): PathfindingStep => ({
+  line,
+  variables: { result: 'No path' },
+});
+
 const cloneGrid = (grid: PathfindingNode[][]) =>
   grid.map((row) => row.map((node) => ({ ...node })));
 
@@ -150,6 +157,12 @@ async function* reconstructPath(
   line: number,
   finalVars: Record<string, number | string | boolean>,
 ) {
+  // Cost of entering every node on the path (the start is free)
+  let totalDistance = 0;
+  for (let node = endNode; node.previousNode; node = node.previousNode) {
+    totalDistance += getMoveCost(node);
+  }
+
   let current: PathfindingNode | null = endNode;
   let pathLength = 0;
 
@@ -162,22 +175,29 @@ async function* reconstructPath(
     yield {
       grid: cloneGrid(grid),
       line,
-      variables: { ...finalVars, pathLength },
+      variables: {
+        ...finalVars,
+        found: 'Success!',
+        result: 'Path found',
+        totalDistance,
+        pathLength,
+      },
     };
   }
 }
 // --- DIJKSTRA ---
 export const dijkstraTraceCode = `function dijkstra(grid, start, end) {
   start.distance = 0;
-  const unvisited = grid.flat();
+  const unvisited = grid.flat().filter((n) => !n.isWall);
   while (unvisited.length) {
     sortNodesByDistance(unvisited); 
     const curr = unvisited.shift();
-    if (curr.isWall) continue;
-    curr.isVisited = true; 
+    if (curr.distance === Infinity) break;
     if (curr === end) return getPath(end); 
+    curr.isVisited = true; 
     updateNeighbors(curr, grid); 
   }
+  return null; // no path
 }`;
 
 export async function* dijkstra(
@@ -185,28 +205,27 @@ export async function* dijkstra(
 ): AsyncGenerator<PathfindingStep> {
   const { grid, startNode, endNode } = input;
   startNode.distance = 0;
-  const unvisited = grid.flat();
+  const unvisited = grid.flat().filter((node) => !node.isWall);
 
   while (unvisited.length > 0) {
     unvisited.sort((a, b) => a.distance - b.distance);
     yield {
-      line: 4,
+      line: 5,
       variables: { unvisitedLeft: unvisited.length, sorting: true },
     };
 
     const curr = unvisited.shift();
-    if (!curr || curr.isWall || curr.distance === Infinity) continue;
+    // Everything left is unreachable
+    if (!curr || curr.distance === Infinity) break;
     yield {
-      line: 5,
+      line: 6,
       variables: { row: curr.row, col: curr.col, dist: curr.distance },
     };
 
     if (curr.row === endNode.row && curr.col === endNode.col) {
-      yield* reconstructPath(grid, curr, 7, {
+      yield* reconstructPath(grid, curr, 8, {
         row: curr.row,
         col: curr.col,
-        found: 'Success!',
-        totalDistance: curr.distance,
       });
       return;
     }
@@ -214,14 +233,14 @@ export async function* dijkstra(
     curr.isVisited = true;
     yield {
       grid: cloneGrid(grid),
-      line: 6,
+      line: 9,
       variables: { row: curr.row, col: curr.col, status: 'Visiting' },
     };
 
     const neighbors = getNeighbors(curr, grid);
     let updatedCount = 0;
     for (const neighbor of neighbors) {
-      const moveCost = neighbor.isMud ? 5 : 1;
+      const moveCost = getMoveCost(neighbor);
       const newDistance = curr.distance + moveCost;
       if (newDistance < neighbor.distance) {
         neighbor.distance = newDistance;
@@ -230,10 +249,12 @@ export async function* dijkstra(
       }
     }
     yield {
-      line: 8,
+      line: 10,
       variables: { neighborsChecked: neighbors.length, updated: updatedCount },
     };
   }
+
+  yield noPathStep(12);
 }
 
 // --- A* ---
@@ -245,6 +266,7 @@ export const aStarTraceCode = `function aStar(grid, start, end) {
     curr.isVisited = true; 
     updateAStarNeighbors(curr, end); 
   }
+  return null; // no path
 }`;
 
 export async function* aStar(
@@ -264,7 +286,7 @@ export async function* aStar(
     if (!curr || curr.isWall) continue;
 
     yield {
-      line: 3,
+      line: 4,
       variables: {
         openSetSize: openSet.length + 1,
         row: curr.row,
@@ -275,11 +297,9 @@ export async function* aStar(
 
     if (curr.row === endNode.row && curr.col === endNode.col) {
       yield *
-        reconstructPath(grid, curr, 4, {
+        reconstructPath(grid, curr, 5, {
           row: curr.row,
           col: curr.col,
-          found: 'Success!',
-          totalDistance: curr.distance,
         });
       return;
     }
@@ -287,7 +307,7 @@ export async function* aStar(
     curr.isVisited = true;
     yield {
       grid: cloneGrid(grid),
-      line: 5,
+      line: 6,
       variables: {
         row: curr.row,
         col: curr.col,
@@ -298,7 +318,7 @@ export async function* aStar(
 
     const neighbors = getNeighbors(curr, grid);
     for (const neighbor of neighbors) {
-      const moveCost = neighbor.isMud ? 5 : 1;
+      const moveCost = getMoveCost(neighbor);
       const gScore = curr.distance + moveCost;
       if (gScore < neighbor.distance) {
         neighbor.previousNode = curr;
@@ -309,13 +329,15 @@ export async function* aStar(
       }
     }
     yield {
-      line: 6,
+      line: 7,
       variables: {
         neighborsAdded: neighbors.length,
         currentOpenSet: openSet.length,
       },
     };
   }
+
+  yield noPathStep(9);
 }
 
 // --- BFS ---
@@ -326,11 +348,13 @@ export const bfsTraceCode = `function bfs(start, end) {
     if (curr === end) return backtrace(end); 
     for (const neighbor of getNeighbors(curr)) { 
       if (!neighbor.visited) {
+        neighbor.visited = true;
         neighbor.parent = curr;
         queue.push(neighbor);
       }
     }
   }
+  return null; // no path
 }`;
 
 export async function* bfs(input: PathfindingInput) {
@@ -350,8 +374,6 @@ export async function* bfs(input: PathfindingInput) {
         reconstructPath(grid, curr, 5, {
           row: curr.row,
           col: curr.col,
-          found: 'Success!',
-          totalDistance: curr.distance,
         });
       return;
     }
@@ -372,6 +394,8 @@ export async function* bfs(input: PathfindingInput) {
       variables: { row: curr.row, col: curr.col, neighborsEnqueued: added },
     };
   }
+
+  yield noPathStep(14);
 }
 
 // --- DFS ---
@@ -385,6 +409,7 @@ export const dfsTraceCode = `function dfs(start, end) {
       stack.push(...neighbors); 
     }
   }
+  return null; // no path
 }`;
 
 export async function* dfs(input: PathfindingInput) {
@@ -403,8 +428,6 @@ export async function* dfs(input: PathfindingInput) {
         reconstructPath(grid, curr, 5, {
           row: curr.row,
           col: curr.col,
-          found: 'Success!',
-          totalDistance: curr.distance,
         });
       return;
     }
@@ -427,6 +450,8 @@ export async function* dfs(input: PathfindingInput) {
       yield { line: 8, variables: { stackSize: stack.length } };
     }
   }
+
+  yield noPathStep(11);
 }
 
 // --- GREEDY BEST-FIRST ---
@@ -438,6 +463,7 @@ export const greedyTraceCode = `function greedyBestFirst(grid, start, end) {
     curr.isVisited = true; 
     updateGreedyNeighbors(curr, end); 
   }
+  return null; // no path
 }`;
 
 export async function* greedyBestFirst(
@@ -469,8 +495,6 @@ export async function* greedyBestFirst(
         reconstructPath(grid, curr, 5, {
           row: curr.row,
           col: curr.col,
-          found: 'Success!',
-          totalDistance: curr.distance,
         });
       return;
     }
@@ -498,4 +522,6 @@ export async function* greedyBestFirst(
       },
     };
   }
+
+  yield noPathStep(9);
 }

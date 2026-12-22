@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { 
   linearSearch, binarySearch, jumpSearch, 
-  interpolationSearch, exponentialSearch 
+  interpolationSearch, exponentialSearch,
+  linearSearchTraceCode, binarySearchTraceCode, jumpSearchTraceCode, interpolationSearchTraceCode, exponentialSearchTraceCode,
+  type SearchStep,
 } from '@/hooks/algorithms/searchingAlgorithms';
 
 describe('Searching Algorithms', () => {
@@ -284,3 +286,131 @@ describe('Searching Algorithms', () => {
     });
   });
 });
+
+// --- Table tests: every search against duplicates and edge inputs ---
+
+const searchInputs: [string, number[]][] = [
+  ['empty', []],
+  ['one', [5]],
+  ['two', [1, 5]],
+  ['all duplicates', [5, 5, 5]],
+  ['duplicate runs', [1, 1, 3, 3, 3, 5, 5, 9, 9, 9, 9]],
+  ['negative', [-20, -7, -7, -1, 0, 4]],
+  ['long', Array.from({ length: 64 }, (_, i) => i * i)],
+];
+
+// Every statement each search may point the trace at.
+const searches = [
+  {
+    name: 'linear',
+    search: linearSearch,
+    code: linearSearchTraceCode,
+    statements: ['if (arr[i] === target)', 'return -1'],
+  },
+  {
+    name: 'binary',
+    search: binarySearch,
+    code: binarySearchTraceCode,
+    statements: [
+      'let low',
+      'let mid',
+      'if (arr[mid] === target)',
+      'if (arr[mid] < target)',
+      'else high',
+      'return -1',
+    ],
+  },
+  {
+    name: 'jump',
+    search: jumpSearch,
+    code: jumpSearchTraceCode,
+    statements: [
+      'let n',
+      'let step',
+      'let prev',
+      'while (arr[Math.min',
+      'prev = step',
+      'step +=',
+      'if (prev >= n) return',
+      'while (arr[prev] < target)',
+      'if (prev == Math.min',
+      'if (arr[prev] == target)',
+      'return -1',
+    ],
+  },
+  {
+    name: 'interpolation',
+    search: interpolationSearch,
+    code: interpolationSearchTraceCode,
+    statements: [
+      'let low',
+      'while (low <= high',
+      'if (arr[low] === arr[high])',
+      'if (arr[low] === target) return low',
+      'return -1',
+      'let pos',
+      'if (arr[pos] === target)',
+      'if (arr[pos] < target)',
+      'else high',
+    ],
+  },
+  {
+    name: 'exponential',
+    search: exponentialSearch,
+    code: exponentialSearchTraceCode,
+    statements: [
+      'if (arr[0] === target)',
+      'let i = 1',
+      'while (i < arr.length',
+      'i = i * 2',
+      'let low',
+      'while (low <= high)',
+      'let mid',
+      'if (arr[mid] === target)',
+      'if (arr[mid] < target)',
+      'else high',
+      'return -1',
+    ],
+  },
+];
+
+const targetsFor = (values: number[]) => [
+  ...new Set([...values.flatMap((v) => [v, v + 0.5, v - 0.5]), 5, -100, 1e9]),
+];
+
+const run = async (gen: AsyncGenerator<SearchStep>) => {
+  const steps: SearchStep[] = [];
+  for await (const step of gen) steps.push(step);
+  return steps;
+};
+
+describe.each(searches)(
+  '$name search table',
+  ({ search, code, statements }) => {
+    const lines = code.split('\n').map((line) => line.trim());
+
+    it.each(searchInputs)(
+      'finds every value in %s input and traces it',
+      async (_, array) => {
+        for (const target of targetsFor(array)) {
+          const steps = await run(search({ array, target }));
+          const hit = steps.find((step) => step.found !== undefined);
+
+          if (array.includes(target)) {
+            expect(array[hit?.found ?? -1], `target ${target}`).toBe(target);
+          } else {
+            expect(hit, `target ${target}`).toBeUndefined();
+          }
+          for (const step of steps) {
+            const text = lines[step.line - 1] ?? '';
+            expect(
+              statements.some((statement) => text.startsWith(statement)),
+              `line ${step.line}: "${text}"`,
+            ).toBe(true);
+            if (step.found !== undefined) expect(text).toContain('return');
+          }
+        }
+      },
+    );
+  },
+);

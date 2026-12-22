@@ -1,90 +1,82 @@
 import { render, screen } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
-import { VisualizerBar } from '@/components/vizualizer/BarVizualizer';
+import {
+  BarVisualizerContainer,
+  VisualizerBar,
+} from '@/components/vizualizer/BarVizualizer';
 
 describe('VisualizerBar', () => {
-  it('should render bar with correct height', () => {
-    render(<VisualizerBar val={50} status="idle" />);
-    
-    const bar = screen.getByTestId('visualizer-bar');
-    expect(bar).toHaveStyle({ height: '47.61904761904761%' }); // 50 / (100 + 5) * 100
+  const bar = () => screen.getByTestId('visualizer-bar');
+
+  it('sets the height relative to the max value', () => {
+    render(<VisualizerBar val={50} status="idle" maxVal={200} />);
+    expect(bar()).toHaveStyle({ height: '25%' });
   });
 
-  it('should apply idle status style', () => {
-    render(<VisualizerBar val={50} status="idle" />);
-    
-    const bar = screen.getByTestId('visualizer-bar');
-    expect(bar).toHaveClass('bg-slate-700/20');
+  it('keeps a minimum height for tiny values', () => {
+    render(<VisualizerBar val={1} status="idle" />);
+    expect(bar()).toHaveStyle({ height: '4%' });
   });
 
-  it('should apply comparing status style', () => {
-    render(<VisualizerBar val={50} status="comparing" />);
-    
-    const bar = screen.getByTestId('visualizer-bar');
-    expect(bar).toHaveClass('bg-rose-500');
+  it.each([
+    ['idle', 'bg-surface-600/30'],
+    ['comparing', 'bg-error-500'],
+    ['swapping', 'bg-warning-400'],
+    ['pivot', 'bg-warning-400'],
+    ['found', 'bg-success-400'],
+  ] as const)('applies the %s status style', (status, className) => {
+    render(<VisualizerBar val={50} status={status} />);
+    expect(bar()).toHaveClass(className);
   });
 
-  it('should apply swapping status style', () => {
-    render(<VisualizerBar val={50} status="swapping" />);
-    
-    const bar = screen.getByTestId('visualizer-bar');
-    expect(bar).toHaveClass('bg-amber-400');
+  it('shows the value only when the bar is wide enough', () => {
+    const { rerender } = render(
+      <VisualizerBar val={50} status="idle" barWidth={20} />,
+    );
+    expect(bar()).toHaveTextContent('50');
+
+    rerender(<VisualizerBar val={50} status="idle" barWidth={19} />);
+    expect(bar()).not.toHaveTextContent('50');
   });
 
-  it('should apply found status style', () => {
+  it('rounds the outer corners and keeps custom classes', () => {
+    render(
+      <VisualizerBar val={50} status="idle" isFirst isLast className="custom" />,
+    );
+    expect(bar()).toHaveClass('rounded-l-lg', 'rounded-r-lg', 'custom');
+  });
+
+  it('marks a found bar with more than colour', () => {
     render(<VisualizerBar val={50} status="found" />);
-    
-    const bar = screen.getByTestId('visualizer-bar');
-    expect(bar).toHaveClass('bg-emerald-400');
+    expect(screen.getByTestId('bar-found-marker')).toBeInTheDocument();
+    expect(screen.getByTestId('bar-sparkle')).toBeInTheDocument();
+  });
+});
+
+describe('BarVisualizerContainer', () => {
+  it('summarises the state in its label', () => {
+    render(
+      <BarVisualizerContainer
+        data={[5, 9, 2]}
+        comparing={[0]}
+        found={[1]}
+        pivot={2}
+        range={[1, 2]}
+      />,
+    );
+    expect(screen.getByRole('img')).toHaveAccessibleName(
+      'Bar chart of 3 values from 2 to 9, found at index 1 (value 9), pivot at index 2 (value 2), comparing index 0 (value 5), active range index 1 to 2',
+    );
   });
 
-  it('should display value when width is sufficient', () => {
-    render(<VisualizerBar val={50} status="idle" width={32} />);
-    
-    const bar = screen.getByTestId('visualizer-bar');
-    expect(bar).toHaveTextContent('50');
-  });
-
-  it('should hide text when width is too small', () => {
-    render(<VisualizerBar val={50} status="idle" width={20} />);
-    
-    const bar = screen.getByTestId('visualizer-bar');
-    expect(bar.querySelector('span')).toBeNull();
-  });
-
-  it('should apply first and last rounded corners', () => {
-    render(<VisualizerBar val={50} status="idle" isFirst={true} isLast={true} />);
-    
-    const bar = screen.getByTestId('visualizer-bar');
-    expect(bar).toHaveClass('rounded-tl-xl', 'rounded-tr-xl');
-  });
-
-  it('should apply custom className', () => {
-    render(<VisualizerBar val={50} status="idle" className="custom-class" />);
-    
-    const bar = screen.getByTestId('visualizer-bar');
-    expect(bar).toHaveClass('custom-class');
-  });
-
-  it('should scale correctly with max value', () => {
-    render(<VisualizerBar val={100} status="idle" maxVal={200} />);
-    
-    const bar = screen.getByTestId('visualizer-bar');
-    expect(bar).toHaveStyle({ height: '48.78048780487805%' }); // 100 / (200 + 5) * 100
-  });
-
-  it('should set correct width', () => {
-    render(<VisualizerBar val={50} status="idle" width={64} />);
-    
-    const bar = screen.getByTestId('visualizer-bar');
-    expect(bar).toHaveStyle({ minWidth: '64px' });
-  });
-
-  it('should show sparkle for found state', () => {
-    render(<VisualizerBar val={50} status="found" />);
-    
-    const bar = screen.getByTestId('visualizer-bar');
-    const sparkle = bar?.querySelector('[layoutId="sparkle"]');
-    expect(sparkle).toBeInTheDocument();
+  it('dims bars outside the range and marks the pivot', () => {
+    render(
+      <BarVisualizerContainer data={[5, 9, 2]} pivot={2} range={[1, 2]} />,
+    );
+    const [first, second, third] = screen.getAllByTestId('visualizer-bar');
+    expect(first).toHaveClass('opacity-25');
+    expect(second).not.toHaveClass('opacity-25');
+    expect(third).toHaveClass('bg-warning-400');
+    expect(screen.getByTestId('bar-pivot-marker')).toBeInTheDocument();
   });
 });

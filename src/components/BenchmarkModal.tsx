@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { X, RotateCcw, Trophy, TrendingUp } from 'lucide-react';
 
@@ -19,29 +19,52 @@ interface BenchmarkModalProps {
   onReRun: () => void;
 }
 
+export const formatMs = (time: number): string => {
+  if (time === 0) return '0';
+  if (time < 0.001) return '<0.001';
+  if (time < 1) return String(Number(time.toPrecision(2)));
+  return String(Number(time.toFixed(2)));
+};
+
+const formatDelta = (time: number, fastest: number): string => {
+  if (time <= fastest) return 'FASTEST';
+  // A percentage of zero is undefined, so show the absolute gap
+  if (fastest <= 0) return `+${formatMs(time)}ms`;
+  const percent = ((time - fastest) / fastest) * 100;
+  return percent < 1 ? '+<1%' : `+${percent.toFixed(0)}%`;
+};
+
 export function BenchmarkModal({
   data,
   onClose,
   onReRun,
 }: BenchmarkModalProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const hasData = data.length > 0;
+
+  // Layout effect so close() runs while still attached, which restores focus
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', '');
+    return () => dialog.close?.();
+  }, [hasData]);
+
   const results = useMemo(() => {
-    if (!data || data.length === 0) return [];
-    const times = data.map((r) => r.time);
-    const fastestTime = Math.max(0.1, Math.min(...times));
+    const fastestTime = Math.min(...data.map((r) => r.time));
 
     return data.map((r) => ({
       ...r,
       isFastest: r.time <= fastestTime,
-      delta:
-        r.time <= fastestTime
-          ? 'FASTEST'
-          : `+${(((r.time - fastestTime) / fastestTime) * 100).toFixed(0)}%`,
+      delta: formatDelta(r.time, fastestTime),
     }));
   }, [data]);
 
   if (!data || data.length === 0) return null;
 
-  const maxTime = Math.max(...results.map((r) => r.time), 1);
+  const maxTime = Math.max(...results.map((r) => r.time));
   const isGrid = data.some((item) => item.pathLength !== undefined);
   const isSearch =
     !isGrid && data.some((item) => typeof item.success === 'boolean');
@@ -49,20 +72,22 @@ export function BenchmarkModal({
   const modeTitle = isGrid ? 'Pathfinding' : isSearch ? 'Searching' : 'Sorting';
 
   return (
-    <div className="fixed inset-0 z-200 flex items-center justify-center p-4">
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        className="absolute inset-0 bg-surface-950/90 backdrop-blur-md"
-        onClick={onClose}
-      />
-      <motion.div
-        initial={{ scale: 0.95, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        exit={{ scale: 0.95, opacity: 0 }}
-        className="relative bg-surface-900 border border-surface-700 w-full max-w-2xl max-h-[85vh] rounded-2xl shadow-2xl overflow-hidden flex flex-col animate-scale-in"
-      >
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClose={() => {
+        // The browser can force-close despite onCancel
+        if (dialogRef.current && !dialogRef.current.open) onClose();
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="m-auto w-[calc(100%-2rem)] max-w-2xl max-h-[85vh] p-0 bg-surface-900 text-surface-100 border border-surface-700 rounded-2xl shadow-2xl overflow-hidden open:flex open:flex-col animate-scale-in backdrop:bg-surface-950/90 backdrop:backdrop-blur-md"
+    >
         {/* Header */}
         <div className="px-6 py-4 border-b border-surface-800 flex items-center justify-between bg-surface-900/50">
           <div className="flex items-center gap-3">
@@ -70,17 +95,18 @@ export function BenchmarkModal({
               <Trophy size={20} className="text-primary-400" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-surface-100">
+              <h3 id={titleId} className="text-lg font-bold text-surface-100">
                 {modeTitle} Diagnostic
               </h3>
-              <p className="text-xs text-surface-500">
+              <p className="text-xs text-surface-400">
                 Performance comparison results
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 rounded-lg hover:bg-surface-800 transition-colors touch-target"
+            className="p-2 rounded-lg hover:bg-surface-800 transition-colors touch-target focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
             aria-label="Close modal"
           >
             <X size={18} className="text-surface-400" />
@@ -108,14 +134,14 @@ export function BenchmarkModal({
                     >
                       {res.name}
                     </span>
-                    <span className="text-xs font-mono text-surface-500">
-                      {res.time}ms
+                    <span className="text-xs font-mono text-surface-400">
+                      {formatMs(res.time)}ms
                     </span>
                   </div>
                   <div className="h-2 w-full bg-surface-800 rounded-full overflow-hidden">
                     <motion.div
                       initial={{ width: 0 }}
-                      animate={{ width: `${Math.max(5, (res.time / maxTime) * 100)}%` }}
+                      animate={{ width: `${Math.max(5, maxTime > 0 ? (res.time / maxTime) * 100 : 0)}%` }}
                       transition={{ duration: 0.5, ease: 'easeOut' }}
                       className={`h-full rounded-full transition-all ${
                         res.isFastest
@@ -163,12 +189,12 @@ export function BenchmarkModal({
                           className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
                             res.isFastest
                               ? 'bg-primary-500/20 text-primary-400'
-                              : 'bg-surface-700 text-surface-500'
+                              : 'bg-surface-700 text-surface-400'
                           }`}
                         >
                           {res.delta}
                         </span>
-                        <span className="text-[10px] text-surface-500 font-mono uppercase">
+                        <span className="text-[10px] text-surface-400 font-mono uppercase">
                           {isGrid
                             ? `Visited: ${res.size ?? 0}`
                             : `Size: ${res.size ?? 0}`}
@@ -193,9 +219,9 @@ export function BenchmarkModal({
                         res.isFastest ? 'text-primary-400' : 'text-surface-300'
                       }`}
                     >
-                      {res.time}ms
+                      {formatMs(res.time)}ms
                     </div>
-                    <div className="text-[10px] text-surface-500 font-mono uppercase">
+                    <div className="text-[10px] text-surface-400 font-mono uppercase">
                       {res.complexity}
                     </div>
                   </div>
@@ -208,21 +234,22 @@ export function BenchmarkModal({
         {/* Footer */}
         <div className="px-6 py-4 border-t border-surface-800 flex gap-3 bg-surface-950/50">
           <button
+            type="button"
             onClick={onClose}
-            className="flex-1 flex items-center justify-center gap-2 py-3 rounded-lg bg-surface-800 hover:bg-surface-700 text-surface-200 transition-colors touch-target"
+            className="flex-1 flex items-center justify-center gap-2 py-3 rounded-lg bg-surface-800 hover:bg-surface-700 text-surface-200 transition-colors touch-target focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
           >
             <X size={16} />
             <span className="text-sm font-medium uppercase">Dismiss</span>
           </button>
           <button
+            type="button"
             onClick={onReRun}
-            className="flex-1 flex items-center justify-center gap-2 py-3 rounded-lg bg-primary-600 hover:bg-primary-500 text-surface-950 transition-colors touch-target"
+            className="flex-1 flex items-center justify-center gap-2 py-3 rounded-lg bg-primary-600 hover:bg-primary-500 text-surface-950 transition-colors touch-target focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
           >
             <RotateCcw size={16} />
             <span className="text-sm font-bold uppercase">Re-Run</span>
           </button>
         </div>
-      </motion.div>
-    </div>
+    </dialog>
   );
 }

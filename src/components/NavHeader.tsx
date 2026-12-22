@@ -13,8 +13,7 @@ export function NavHeader({ title, subtitle }: NavHeaderProps) {
     <header className="flex flex-col gap-3 pb-4 border-b border-surface-800">
       <Link
         href="/"
-        className="flex items-center gap-2 text-xs text-surface-500 hover:text-primary-400 transition-colors group w-fit"
-        aria-label="Return to home"
+        className="flex items-center gap-2 text-xs text-surface-400 hover:text-primary-400 transition-colors group w-fit rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
       >
         <ArrowLeft
           size={14}
@@ -33,7 +32,7 @@ export function NavHeader({ title, subtitle }: NavHeaderProps) {
               {title}
             </span>
           </h1>
-          <p className="text-xs text-surface-500 uppercase tracking-wider">
+          <p className="text-xs text-surface-400 uppercase tracking-wider">
             {subtitle}
           </p>
         </div>

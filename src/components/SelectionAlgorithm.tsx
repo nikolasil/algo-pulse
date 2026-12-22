@@ -1,7 +1,8 @@
 'use client';
 
 import { AllAlgorithmTypes } from '@/hooks/algorithms/general';
-import { Dispatch, SetStateAction } from 'react';
+import { useId } from 'react';
+import type { Dispatch, SetStateAction } from 'react';
 import { ChevronDown, Layers } from 'lucide-react';
 
 interface SelectionAlgorithmProps<T extends AllAlgorithmTypes> {
@@ -19,14 +20,17 @@ export function SelectionAlgorithm<T extends AllAlgorithmTypes>({
   hasGenerator,
   isBenchmarking,
 }: SelectionAlgorithmProps<T>) {
+  const id = useId();
+
   return (
     <div className="space-y-2">
-      <label className="text-xs font-medium text-surface-400 uppercase tracking-wide flex items-center gap-2">
+      <label htmlFor={id} className="text-xs font-medium text-surface-400 uppercase tracking-wide flex items-center gap-2">
         <Layers size={14} />
         Algorithm
       </label>
       <div className="relative">
         <select
+          id={id}
           value={algorithm}
           onChange={(e) => {
             setAlgorithm(e.target.value as T);
@@ -37,7 +41,7 @@ export function SelectionAlgorithm<T extends AllAlgorithmTypes>({
             bg-surface-800 text-surface-100 text-sm font-medium
             px-4 py-3 pr-10 rounded-lg border border-surface-700
             hover:border-primary-500/50 transition-colors
-            focus:outline-none focus:ring-2 focus:ring-primary-500/20
+            focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400
             disabled:opacity-50 disabled:cursor-not-allowed
           `}
         >

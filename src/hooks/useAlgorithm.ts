@@ -1,12 +1,81 @@
 'use client';
-import { useState, useRef, useCallback } from 'react';
-import { AllStepTypes, VisualState } from './algorithms/general';
-import { SortStep } from './algorithms/sortingAlgorithms';
-import {
+import { useState, useRef, useCallback, useEffect } from 'react';
+import type { SetStateAction } from 'react';
+import type { AllStepTypes, VisualState } from './algorithms/general';
+import type { SortStep } from './algorithms/sortingAlgorithms';
+import type {
   PathfindingStep,
   PathfindingNode,
 } from './algorithms/pathfindingAlgorithms';
-import { SearchStep } from './algorithms/searchingAlgorithms';
+import type { SearchStep } from './algorithms/searchingAlgorithms';
+
+export type SimulationStatus = 'idle' | 'running' | 'paused' | 'done';
+
+interface Snapshot extends VisualState {
+  /** True when this step itself carried a comparison (drives onStep). */
+  compared: boolean;
+}
+
+/** One generator run. `history` + `cursor` is the source of truth. */
+interface Session {
+  generator: AsyncGenerator<AllStepTypes>;
+  history: Snapshot[];
+  cursor: number;
+  base: Snapshot;
+  pending: Promise<void> | null;
+  exhausted: boolean;
+  completed: boolean;
+  stopped: boolean;
+  looping: boolean;
+  onStep?: (val: number) => void;
+}
+
+const PAUSE_POLL_MS = 100;
+
+const wait = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+// previousNode chains are recursive, so copying them would exhaust memory.
+const snapshotGrid = (grid: PathfindingNode[][]) =>
+  grid.map((row) => row.map((node) => ({ ...node, previousNode: null })));
+
+// Steps only carry what changed; everything else is shared with `prev`.
+const toSnapshot = (step: AllStepTypes, prev: Snapshot): Snapshot => {
+  const { array, comparing, pivot, range } = step as Partial<SortStep>;
+  const { found } = step as Partial<SearchStep>;
+  const { grid } = step as Partial<PathfindingStep>;
+
+  return {
+    line: step.line ?? prev.line,
+    array: array ? [...array] : prev.array,
+    grid: grid ? snapshotGrid(grid) : prev.grid,
+    comparing: comparing ?? prev.comparing,
+    compared: !!comparing?.length,
+    found: found ?? prev.found,
+    range: range ?? prev.range,
+    // A new range starts a new partition, so the old pivot no longer applies.
+    pivot: pivot ?? (range ? undefined : prev.pivot),
+    variables: step.variables || {},
+  };
+};
+
+/**
+ * Stores the latest onStep and claims the session's run loop. False if a loop
+ * is already active. Lives outside the hook so that the React Compiler does not
+ * treat the write as a mutation of the ref.
+ */
+function claimLoop(session: Session, onStep?: (val: number) => void): boolean {
+  if (onStep) session.onStep = onStep;
+  if (session.looping) return false;
+  session.looping = true;
+  return true;
+}
+
+/** Moves the history cursor and returns the snapshot it now points at. */
+function moveCursor(session: Session, delta: 1 | -1) {
+  session.cursor += delta;
+  return session.history[session.cursor];
+}
 
 export const useAlgorithm = (
   initialArray: number[],
@@ -14,10 +83,15 @@ export const useAlgorithm = (
 ) => {
   const [array, setArray] = useState<number[]>(initialArray);
   const [grid, setGrid] = useState<PathfindingNode[][]>(initialGrid);
+  const [status, setStatus] = useState<SimulationStatus>('idle');
   const [isPaused, setIsPaused] = useState(true);
+  const [hasGenerator, setHasGenerator] = useState(false);
   const [speed, setSpeed] = useState(50);
   const [comparing, setComparing] = useState<number[] | undefined>([]);
   const [activeLine, setActiveLine] = useState<number>(0);
+  const [found, setFound] = useState<number | null>(null);
+  const [range, setRange] = useState<[number, number] | null>(null);
+  const [pivot, setPivot] = useState<number | null>(null);
   const [variables, setVariables] = useState<
     Record<string, number | string | boolean | undefined>
   >({});
@@ -25,41 +99,66 @@ export const useAlgorithm = (
   const arrayRef = useRef(initialArray);
   const gridRef = useRef(initialGrid);
   const speedRef = useRef(speed);
-  const stopRef = useRef(false);
   const pauseRef = useRef(true);
-
-  const historyRef = useRef<VisualState[]>([]);
-  const currentStepIdx = useRef(-1);
+  const sessionRef = useRef<Session | null>(null);
   const generatorRef = useRef<AsyncGenerator<AllStepTypes> | null>(null);
-  const isRunningRef = useRef(false);
 
-  const updateArray = useCallback((newArray: number[]) => {
-    arrayRef.current = [...newArray];
-    setArray([...newArray]);
+  const clearHighlights = useCallback(() => {
+    setFound(null);
+    setRange(null);
+    setPivot(null);
   }, []);
 
-  const updateGrid = useCallback((newGrid: PathfindingNode[][]) => {
-    gridRef.current = newGrid;
-    setGrid(newGrid);
-  }, []);
+  const updateArray = useCallback(
+    (newArray: number[]) => {
+      arrayRef.current = [...newArray];
+      setArray(arrayRef.current);
+      clearHighlights();
+    },
+    [clearHighlights],
+  );
+
+  // The ref is updated at once, so several updater calls between two renders
+  // (painting cells during a drag) all build on each other.
+  const updateGrid = useCallback(
+    (next: SetStateAction<PathfindingNode[][]>) => {
+      gridRef.current =
+        typeof next === 'function' ? next(gridRef.current) : next;
+      setGrid(gridRef.current);
+      clearHighlights();
+    },
+    [clearHighlights],
+  );
 
   const handleSetSpeed = useCallback((val: number) => {
     setSpeed(val);
     speedRef.current = val;
   }, []);
 
+  const setPaused = useCallback((paused: boolean) => {
+    pauseRef.current = paused;
+    setIsPaused(paused);
+  }, []);
+
+  /** Detach the current run so that it can never write state or pull again. */
+  const discardSession = useCallback(() => {
+    if (sessionRef.current) sessionRef.current.stopped = true;
+    sessionRef.current = null;
+    generatorRef.current = null;
+  }, []);
+
   const stopSimulation = useCallback(() => {
-    stopRef.current = true;
-    pauseRef.current = false;
-    isRunningRef.current = false;
-    setIsPaused(true);
+    discardSession();
+    setPaused(true);
+    setStatus('idle');
+    setHasGenerator(false);
     setComparing([]);
     setActiveLine(0);
     setVariables({});
-    generatorRef.current = null;
-    historyRef.current = [];
-    currentStepIdx.current = -1;
-  }, []);
+    clearHighlights();
+  }, [discardSession, setPaused, clearHighlights]);
+
+  useEffect(() => discardSession, [discardSession]);
 
   // --- Data Generation ---
   const generateRandom = useCallback(
@@ -107,200 +206,193 @@ export const useAlgorithm = (
 
   const shuffleArray = useCallback(() => {
     stopSimulation();
-    const shuffled = [...arrayRef.current].sort(() => Math.random() - 0.5);
+    const shuffled = [...arrayRef.current];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
     updateArray(shuffled);
   }, [updateArray, stopSimulation]);
 
-  // --- Helpers ---
-  const sleep = useCallback(
-    (ms?: number) =>
-      new Promise((resolve) => setTimeout(resolve, ms ?? speedRef.current)),
+  // --- Stepping ---
+  const createSession = useCallback(
+    (generator: AsyncGenerator<AllStepTypes>, paused: boolean) => {
+      discardSession();
+      const session: Session = {
+        generator,
+        history: [],
+        cursor: -1,
+        base: {
+          line: 0,
+          array: [...arrayRef.current],
+          grid: snapshotGrid(gridRef.current),
+          comparing: [],
+          compared: false,
+          variables: {},
+        },
+        pending: null,
+        exhausted: false,
+        completed: false,
+        stopped: false,
+        looping: false,
+      };
+      sessionRef.current = session;
+      generatorRef.current = generator;
+      setPaused(paused);
+      setStatus(paused ? 'paused' : 'running');
+      setHasGenerator(true);
+      setComparing([]);
+      setActiveLine(0);
+      setVariables({});
+      clearHighlights();
+      return session;
+    },
+    [discardSession, setPaused, clearHighlights],
+  );
+
+  const applySnapshot = useCallback((state: Snapshot) => {
+    arrayRef.current = state.array ?? [];
+    gridRef.current = state.grid ?? [];
+    setArray(arrayRef.current);
+    setGrid(gridRef.current);
+    setComparing(state.comparing);
+    setActiveLine(state.line);
+    setVariables(state.variables);
+    setFound(state.found ?? null);
+    setRange(state.range ?? null);
+    setPivot(state.pivot ?? null);
+  }, []);
+
+  const atEnd = useCallback(
+    (session: Session) => session.cursor >= session.history.length - 1,
     [],
   );
-  const checkPause = useCallback(async () => {
-    while (pauseRef.current && !stopRef.current) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
+
+  /** The only place `next()` is called; concurrent callers share one pull. */
+  const produce = useCallback((session: Session) => {
+    session.pending ??= session.generator
+      .next()
+      .then(({ value, done }) => {
+        if (session.stopped) return;
+        if (done) {
+          session.exhausted = true;
+          return;
+        }
+        const prev =
+          session.history[session.history.length - 1] ?? session.base;
+        session.history.push(toSnapshot(value, prev));
+      })
+      .finally(() => {
+        session.pending = null;
+      });
+    return session.pending;
   }, []);
+
+  // Natural end: keep the final picture and the highlights, drop the rest.
+  const complete = useCallback(
+    (session: Session) => {
+      if (session.stopped || session.completed) return;
+      session.completed = true;
+      session.history = [];
+      session.cursor = -1;
+      sessionRef.current = null;
+      generatorRef.current = null;
+      setPaused(true);
+      setStatus('done');
+      setHasGenerator(false);
+      setComparing([]);
+      setActiveLine(0);
+    },
+    [setPaused],
+  );
+
   const togglePause = useCallback(() => {
-    pauseRef.current = !pauseRef.current;
-    setIsPaused(pauseRef.current);
-  }, []);
+    setPaused(!pauseRef.current);
+    if (sessionRef.current) {
+      setStatus(pauseRef.current ? 'paused' : 'running');
+    }
+  }, [setPaused]);
 
   const startStepByStep = useCallback(
     (algoGenerator: AsyncGenerator<AllStepTypes>) => {
-      stopSimulation();
-      stopRef.current = false;
-      pauseRef.current = true;
-      setIsPaused(true);
-      generatorRef.current = algoGenerator;
-      historyRef.current = [];
-      currentStepIdx.current = -1;
+      createSession(algoGenerator, true);
     },
-    [stopSimulation],
+    [createSession],
   );
 
+  /**
+   * Resolves true only if this call's loop saw the generator through to its
+   * end. Calling it again for the active run just resumes and resolves false.
+   */
   const runSimulation = useCallback(
     async <T extends AllStepTypes>(
       algoGenerator: AsyncGenerator<T>,
       onStep?: (val: number) => void,
-    ) => {
-      if (isRunningRef.current && generatorRef.current === algoGenerator) {
-        pauseRef.current = false;
-        setIsPaused(false);
-        return;
-      }
+    ): Promise<boolean> => {
+      const current = sessionRef.current;
+      const session =
+        current?.generator === algoGenerator
+          ? current
+          : createSession(algoGenerator, false);
 
-      stopRef.current = false;
-      pauseRef.current = false;
-      setIsPaused(false);
-      isRunningRef.current = true;
+      setPaused(false);
+      setStatus('running');
+      if (!claimLoop(session, onStep)) return false;
 
-      if (generatorRef.current !== algoGenerator) {
-        generatorRef.current = algoGenerator;
-        historyRef.current = [];
-        currentStepIdx.current = -1;
-      }
-
-      for await (const step of algoGenerator) {
-        if (stopRef.current) break;
-        await checkPause();
-        if (stopRef.current) break;
-
-        const isPathfinding = 'grid' in step;
-        const sSort = step as SortStep;
-        const sSearch = step as SearchStep;
-        const sPath = step as PathfindingStep;
-
-        // Safely access variables if they exist
-        const currentVariables = step.variables || {};
-
-        if (step.line !== undefined) setActiveLine(step.line);
-        setVariables(currentVariables);
-
-        if (isPathfinding && sPath.grid) {
-          updateGrid(sPath.grid);
-        } else if (sSort.array) {
-          updateArray(sSort.array);
-        }
-
-        if (sSort.comparing) {
-          setComparing(sSort.comparing);
-          if (
-            onStep &&
-            sSort.comparing.length > 0 &&
-            arrayRef.current.length > 0
-          ) {
-            const val = arrayRef.current[sSort.comparing[0]];
-            if (val !== undefined) onStep(val);
+      try {
+        while (!session.stopped && !session.completed) {
+          if (pauseRef.current) {
+            await wait(PAUSE_POLL_MS);
+          } else if (!atEnd(session)) {
+            const state = moveCursor(session, 1);
+            applySnapshot(state);
+            const index = state.compared ? state.comparing?.[0] : undefined;
+            const val =
+              index === undefined ? undefined : state.array?.[index];
+            if (val !== undefined) session.onStep?.(val);
+            await wait(speedRef.current);
+          } else if (session.exhausted) {
+            complete(session);
+          } else {
+            await produce(session);
           }
         }
-
-        // CAPTURE STATE FOR HISTORY AFTER UI HAS UPDATED
-        const state: VisualState = {
-          line: step.line ?? 0,
-          array: sSort.array
-            ? [...sSort.array]
-            : arrayRef.current.length > 0
-              ? [...arrayRef.current]
-              : undefined,
-          grid: sPath.grid
-            ? JSON.parse(JSON.stringify(gridRef.current))
-            : gridRef.current.length > 0
-              ? JSON.parse(JSON.stringify(gridRef.current))
-              : undefined,
-          comparing: sSort.comparing || sSearch.comparing || [],
-          found: sSearch.found,
-          variables: currentVariables,
-        };
-
-        historyRef.current.push(state);
-        currentStepIdx.current++;
-
-        await sleep();
+      } catch (error) {
+        if (!session.stopped) stopSimulation();
+        throw error;
       }
-      if (!stopRef.current) stopSimulation();
-      isRunningRef.current = false;
+
+      return session.completed;
     },
-    [updateArray, updateGrid, stopSimulation, sleep, checkPause],
+    [
+      createSession,
+      setPaused,
+      atEnd,
+      applySnapshot,
+      produce,
+      complete,
+      stopSimulation,
+    ],
   );
 
   const stepForward = useCallback(async () => {
-    if (!generatorRef.current) return;
+    const session = sessionRef.current;
+    if (!session) return;
 
-    if (currentStepIdx.current < historyRef.current.length - 1) {
-      currentStepIdx.current++;
-      const state = historyRef.current[currentStepIdx.current];
-      if (state.array) {
-        arrayRef.current = [...state.array];
-        setArray([...state.array]);
-      }
-      if (state.grid) {
-        gridRef.current = state.grid;
-        setGrid(state.grid);
-      }
-      setComparing(state.comparing || []);
-      setActiveLine(state.line ?? 0);
-      setVariables(state.variables || {});
-      return;
+    while (atEnd(session) && !session.exhausted) {
+      await produce(session);
+      if (session.stopped || session.completed) return;
     }
 
-    const { value, done } = await generatorRef.current.next();
-    if (!done && value) {
-      // Cast to specific types to access properties safely
-      const valSort = value as SortStep;
-      const valSearch = value as SearchStep;
-      const valPath = value as PathfindingStep;
-
-      // Safely access variables if they exist
-      const currentVariables = value.variables || {};
-
-      const state: VisualState = {
-        line: value.line ?? 0,
-        array: valSort.array
-          ? [...valSort.array]
-          : arrayRef.current.length > 0
-            ? [...arrayRef.current]
-            : undefined,
-        grid: valPath.grid
-          ? JSON.parse(JSON.stringify(valPath.grid))
-          : gridRef.current.length > 0
-            ? JSON.parse(JSON.stringify(gridRef.current))
-            : undefined,
-        comparing: valSort.comparing || valSearch.comparing || [],
-        variables: currentVariables,
-      };
-
-      historyRef.current.push(state);
-      currentStepIdx.current++;
-
-      if (state.array) updateArray(state.array);
-      if (state.grid) updateGrid(state.grid);
-      setComparing(state.comparing);
-      setActiveLine(state.line);
-      setVariables(currentVariables);
-    } else if (done) {
-      stopSimulation();
-    }
-  }, [updateArray, updateGrid, stopSimulation]);
+    if (atEnd(session)) complete(session);
+    else applySnapshot(moveCursor(session, 1));
+  }, [atEnd, produce, complete, applySnapshot]);
 
   const stepBackward = useCallback(() => {
-    if (currentStepIdx.current > 0) {
-      currentStepIdx.current--;
-      const state = historyRef.current[currentStepIdx.current];
-      if (state.array) {
-        arrayRef.current = [...state.array];
-        setArray([...state.array]);
-      }
-      if (state.grid) {
-        gridRef.current = state.grid;
-        setGrid(state.grid);
-      }
-      setComparing(state.comparing || []);
-      setActiveLine(state.line ?? 0);
-      setVariables(state.variables || {});
-    }
-  }, []);
+    const session = sessionRef.current;
+    if (!session || session.cursor <= 0) return;
+    applySnapshot(moveCursor(session, -1));
+  }, [applySnapshot]);
 
   return {
     array,
@@ -310,8 +402,12 @@ export const useAlgorithm = (
     comparing,
     activeLine,
     variables,
+    found,
+    range,
+    pivot,
+    status,
     isPaused,
-    hasGenerator: !!generatorRef.current,
+    hasGenerator,
     togglePause,
     speed,
     setSpeed: handleSetSpeed,
