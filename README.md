@@ -21,7 +21,7 @@
 | Pathfinding (5) | Dijkstra, A\*, Greedy Best-First, BFS, DFS |
 | Binary search tree (6) | Insert, Delete, Search, In-order, Pre-order, Post-order |
 
-A\* and Greedy Best-First let you choose a Manhattan or Euclidean heuristic. Graph and linked-list modules are planned.
+A\* and Greedy Best-First let you choose a Manhattan or Euclidean heuristic. Graph and linked-list modules are planned; see [TODO.md](TODO.md).
 
 ## ⌨️ Keyboard Shortcuts
 
