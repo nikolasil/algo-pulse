@@ -7,6 +7,8 @@ const ROUTES = [
   '/algorithms/searching',
   '/algorithms/pathfinding',
   '/structures/trees',
+  '/structures/graphs',
+  '/structures/linked-list',
 ];
 
 export default function sitemap(): MetadataRoute.Sitemap {

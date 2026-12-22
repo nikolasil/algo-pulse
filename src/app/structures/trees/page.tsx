@@ -6,6 +6,7 @@ import { ControlPanel } from '@/components/ControlPanel';
 import { LayoutWrapper } from '@/components/LayoutWrapper';
 import { MuteButton } from '@/components/MuteButton';
 import { NavHeader } from '@/components/NavHeader';
+import { OperationPicker } from '@/components/OperationPicker';
 import { StatCard, StatDashboard } from '@/components/StatCard';
 import { TelemetryLog } from '@/components/TelemetryLog';
 import { TreeVisualizer } from '@/components/vizualizer/TreeVisualizer';
@@ -229,11 +230,7 @@ export default function TreeTraversalPage() {
 
   const codeViewer = (
     <CodeViewer
-      data={{
-        gen: () => algoData.gen(array, target),
-        algorithmTraceCode: algoData.algorithmTraceCode,
-        complexity: algoData.complexity,
-      }}
+      data={algoData}
       activeLine={activeLine}
       variables={variables}
     />
@@ -277,28 +274,12 @@ export default function TreeTraversalPage() {
         }}
         controls={
           <>
-            <div
-              role="group"
-              aria-label="Operation"
-              className="grid grid-cols-3 sm:grid-cols-6 gap-2 pb-2 lg:pt-4"
-            >
-              {TREE_OPERATIONS.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  aria-pressed={operation === name}
-                  disabled={hasGenerator}
-                  onClick={() => selectOperation(name)}
-                  className={`py-2 rounded-lg text-xs font-bold uppercase transition-colors touch-target disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400 ${
-                    operation === name
-                      ? 'bg-primary-500 text-surface-950'
-                      : 'bg-surface-800 text-surface-300 hover:bg-surface-700'
-                  }`}
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
+            <OperationPicker
+              operations={TREE_OPERATIONS}
+              value={operation}
+              disabled={hasGenerator}
+              onSelect={selectOperation}
+            />
             <div className="flex px-1 pb-1">
               <MuteButton muted={muted} onToggle={toggleMute} />
             </div>

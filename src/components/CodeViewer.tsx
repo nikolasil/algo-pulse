@@ -7,16 +7,10 @@ import atomDark from 'react-syntax-highlighter/dist/esm/styles/prism/atom-dark';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Code2, Variable, Activity, ChevronDown, ChevronUp } from 'lucide-react';
 import { memo, useLayoutEffect, useRef, useState } from 'react';
-import { SortingAlgoData } from '@/hooks/useSortingLogic';
-import { SearchingAlgoData } from '@/hooks/useSearchingLogic';
-import { PathfindingAlgoData } from '@/hooks/usePathfindingLogic';
-import { PathfindingHeuristicType } from '@/hooks/algorithms/pathfindingAlgorithms';
+import type { Complexity } from '@/hooks/algorithms/general';
 
 interface Props {
-  data:
-    | SortingAlgoData
-    | SearchingAlgoData
-    | PathfindingAlgoData<{ heuristic: PathfindingHeuristicType }>;
+  data: { algorithmTraceCode: string; complexity: Complexity };
   activeLine: number;
   variables: Record<string, number | string | boolean | undefined>;
 }

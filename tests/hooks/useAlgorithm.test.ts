@@ -417,6 +417,64 @@ describe('useAlgorithm', () => {
     expect(result.current.visited).toEqual([]);
   });
 
+  async function* scenes() {
+    const list = (head: number | null) => ({ nodes: [], head, pointers: {} });
+    const graph = (visited: number[]) => ({ visited, edges: {} });
+    yield { line: 1, list: list(0), graph: graph([0]), variables: {} };
+    yield { line: 2, variables: {} };
+    yield { line: 3, list: list(1), graph: graph([0, 1]), variables: {} };
+  }
+
+  it('carries list and graph scenes through stepping and completion', async () => {
+    const { result } = renderHook(() => useAlgorithm([]));
+    expect(result.current.list).toBeNull();
+    expect(result.current.graph).toBeNull();
+
+    act(() => result.current.startStepByStep(scenes()));
+    await act(() => result.current.stepForward());
+    const list = result.current.list;
+    const graph = result.current.graph;
+    await act(() => result.current.stepForward());
+    expect(result.current.list).toBe(list);
+    expect(result.current.graph).toBe(graph);
+    await act(() => result.current.stepForward());
+    expect(result.current.list?.head).toBe(1);
+    expect(result.current.graph?.visited).toEqual([0, 1]);
+
+    act(() => result.current.stepBackward());
+    expect(result.current.list).toBe(list);
+    expect(result.current.graph).toBe(graph);
+    await act(() => result.current.stepForward());
+    await act(() => result.current.stepForward());
+
+    expect(result.current.status).toBe('done');
+    expect(result.current.list?.head).toBe(1);
+    expect(result.current.graph?.visited).toEqual([0, 1]);
+  });
+
+  it('clears list and graph scenes on stop and on a new run', async () => {
+    const { result } = renderHook(() => useAlgorithm([]));
+    const finish = async () => {
+      act(() => {
+        result.current.runSimulation(scenes());
+      });
+      await tick(1000);
+      expect(result.current.status).toBe('done');
+      expect(result.current.list).not.toBeNull();
+      expect(result.current.graph).not.toBeNull();
+    };
+
+    await finish();
+    act(() => result.current.stopSimulation());
+    expect(result.current.list).toBeNull();
+    expect(result.current.graph).toBeNull();
+
+    await finish();
+    act(() => result.current.startStepByStep(scenes()));
+    expect(result.current.list).toBeNull();
+    expect(result.current.graph).toBeNull();
+  });
+
   it('passes the value and index of each comparison to onStep', async () => {
     const { result } = renderHook(() => useAlgorithm([]));
     const onStep = vi.fn();

@@ -6,7 +6,7 @@
 
 ## ⚡ Core Features
 
-* **📊 Multi-Module Visualizers**: Sorting, searching, pathfinding and binary search trees (full list below).
+* **📊 Multi-Module Visualizers**: Sorting, searching, pathfinding, binary search trees, graphs and linked lists (full list below).
 * **💻 Live Code Trace**: Execution flow visualized through React Syntax Highlighter, synchronized with the current step of the algorithm.
 * **⏱️ Benchmark Mode**: Compare different algorithms on identical datasets, ranked by the work they do (operations, comparisons or cells visited), with path costs for pathfinding.
 * **📜 Telemetry History**: A results panel listing the runs from the current session.
@@ -20,8 +20,10 @@
 | Searching (5) | Linear, Binary, Jump, Interpolation, Exponential |
 | Pathfinding (5) | Dijkstra, A\*, Greedy Best-First, BFS, DFS |
 | Binary search tree (6) | Insert, Delete, Search, In-order, Pre-order, Post-order |
+| Graph (3) | Prim's, Kruskal, Topological Sort |
+| Linked list (4) | Reversal, Find Cycle, Insert, Delete (the last two on a doubly linked list) |
 
-A\* and Greedy Best-First let you choose a Manhattan or Euclidean heuristic. Graph and linked-list modules are planned; see [TODO.md](TODO.md).
+A\* and Greedy Best-First let you choose a Manhattan or Euclidean heuristic. Open items are in [TODO.md](TODO.md).
 
 ## ⌨️ Keyboard Shortcuts
 
@@ -74,5 +76,5 @@ export async function* bubbleSort({ array }: SortInput): AsyncGenerator<SortStep
 * `src/app/`: pages, layouts and metadata
 * `src/components/`: UI components and visualizers
 * `src/hooks/`: playback, audio and page logic (`algorithms/` holds the generators)
-* `src/structures/`: binary search tree generators
+* `src/structures/`: binary search tree, graph and linked-list generators
 * `tests/`: Vitest suites

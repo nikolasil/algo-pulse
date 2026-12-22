@@ -3,6 +3,8 @@
 import { pathfindingAlgorithms } from '@/hooks/algorithms/pathfindingAlgorithms';
 import { searchAlgorithms } from '@/hooks/algorithms/searchingAlgorithms';
 import { sortingAlgorithms } from '@/hooks/algorithms/sortingAlgorithms';
+import { GRAPH_OPERATIONS } from '@/structures/graphAlgorithms';
+import { LIST_OPERATIONS } from '@/structures/listAlgorithms';
 import Link from 'next/link';
 
 // --- Types ---
@@ -67,8 +69,8 @@ const STRUCTURE_MODULES: Category[] = [
       'Modeling relationships and connectivity between complex nodes.',
     icon: '🕸️',
     path: '/structures/graphs',
-    status: 'PLANNED',
-    algos: ["Prim's", 'Kruskal', 'Topological Sort'],
+    status: 'ACTIVE',
+    algos: GRAPH_OPERATIONS,
   },
   {
     id: 'linked-list',
@@ -76,8 +78,8 @@ const STRUCTURE_MODULES: Category[] = [
     description: 'Sequential data containers managed via pointer references.',
     icon: '🔗',
     path: '/structures/linked-list',
-    status: 'PLANNED',
-    algos: ['Reversal', 'Cycle Detection', 'Doubly Linked'],
+    status: 'ACTIVE',
+    algos: LIST_OPERATIONS,
   },
 ];
 
@@ -109,7 +111,7 @@ export default function HomePage() {
           </h1>
           <p className="mx-auto mt-8 max-w-2xl text-lg leading-relaxed text-slate-400 font-mono italic">
             &gt; Visualizing computational complexity across sorting, searching,
-            pathfinding and binary search trees.
+            pathfinding, binary search trees, graphs and linked lists.
           </p>
 
           {/* Clickable Scroll Indicator */}

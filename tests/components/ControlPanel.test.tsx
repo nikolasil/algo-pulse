@@ -406,6 +406,58 @@ describe('ControlPanel', () => {
     expect(onExecute).not.toHaveBeenCalled();
   });
 
+  it('should take a minimum size', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <ControlPanel {...mockProps} hasGenerator={false} />,
+    );
+    await user.click(screen.getByRole('button', { name: /^data/i }));
+    const slider = () => screen.getByRole('slider', { name: /data size/i });
+    expect(slider()).toHaveAttribute('min', '5');
+
+    rerender(
+      <ControlPanel {...mockProps} hasGenerator={false} minSize={2} />,
+    );
+
+    expect(slider()).toHaveAttribute('min', '2');
+  });
+
+  it('should hide the patterns and manual input separately', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <ControlPanel {...mockProps} hasGenerator={false} hidePatterns />,
+    );
+    await openAdvanced(user);
+    expect(screen.queryByRole('button', { name: /reversed/i })).toBeNull();
+    expect(screen.getByLabelText(/manual input/i)).toBeInTheDocument();
+
+    rerender(
+      <ControlPanel {...mockProps} hasGenerator={false} hideManualInput />,
+    );
+    expect(screen.queryByLabelText(/manual input/i)).toBeNull();
+    expect(
+      screen.getByRole('button', { name: /reversed/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('should drop the Advanced section once nothing is left in it', () => {
+    const advanced = () =>
+      screen.queryByRole('button', { name: /advanced/i });
+    const panel = (hideBenchmark: boolean) => (
+      <ControlPanel
+        {...mockProps}
+        hideBenchmark={hideBenchmark}
+        hidePatterns
+        hideManualInput
+      />
+    );
+    const { rerender } = render(panel(false));
+    expect(advanced()).toBeInTheDocument();
+
+    rerender(panel(true));
+    expect(advanced()).toBeNull();
+  });
+
   it('should hand focus to the run bar where its own Pause is hidden', () => {
     const style = document.createElement('style');
     style.textContent = '.hidden { display: none }';

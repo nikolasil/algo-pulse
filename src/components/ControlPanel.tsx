@@ -9,7 +9,10 @@ import {
   useId,
 } from 'react';
 import { flushSync } from 'react-dom';
-import type { FormEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type {
+  FormEvent,
+  KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ChevronDown,
@@ -32,6 +35,7 @@ import {
 
 interface ControlPanelProps {
   size: number;
+  minSize?: number;
   maxSize?: number;
   sizeShower: boolean;
   /** What the size counts, shown next to the section title. */
@@ -68,6 +72,9 @@ interface ControlPanelProps {
   hideBenchmark?: boolean;
   /** Hides the "Few Unique" pattern. */
   hideFewUnique?: boolean;
+  /** Hides all of "Generate Pattern". */
+  hidePatterns?: boolean;
+  hideManualInput?: boolean;
   /** Defaults to true whenever there is a run to pause. */
   canPause?: boolean;
   onExecute: () => void;
@@ -154,6 +161,7 @@ function SectionHeader({
 
 export const ControlPanel = ({
   size,
+  minSize = 5,
   maxSize = 100,
   speed,
   isPaused,
@@ -187,6 +195,8 @@ export const ControlPanel = ({
   onStartStepByStep,
   hideBenchmark = false,
   hideFewUnique = false,
+  hidePatterns = false,
+  hideManualInput = false,
   canPause: canPauseProp,
 }: ControlPanelProps) => {
   const [expandedSections, setExpandedSections] = useState<Set<SectionKey>>(
@@ -208,6 +218,10 @@ export const ControlPanel = ({
     (isManualFocused || manualDraft.base === serializedArray);
   const manualInput = isDraftLive ? manualDraft.text : serializedArray;
   const visibleError = isDraftLive ? manualError : null;
+
+  const showManualInput = viewMode !== 'Grid' && !hideManualInput;
+  const showPatterns = viewMode !== 'Grid' && !hidePatterns;
+  const hasAdvanced = !hideBenchmark || showManualInput || showPatterns;
 
   const id = useId();
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
@@ -532,7 +546,7 @@ export const ControlPanel = ({
       </div>
 
       {/* Data Controls Section */}
-      <div className="border-b border-surface-800">
+      <div className="border-b border-surface-800 last:border-b-0">
         <SectionHeader
           id="data"
           icon={Grid3X3}
@@ -568,7 +582,7 @@ export const ControlPanel = ({
                     <input
                       id={`${id}-size`}
                       type="range"
-                      min="5"
+                      min={minSize}
                       max={maxSize}
                       value={size}
                       step={1}
@@ -673,204 +687,206 @@ export const ControlPanel = ({
       </div>
 
       {/* Advanced Section */}
-      <div className="relative">
-        <SectionHeader
-          id="advanced"
-          icon={Settings}
-          title="Advanced"
-          isExpanded={expandedSections.has('advanced')}
-          onToggle={toggleSection}
-        />
-        <AnimatePresence initial={false}>
-          {expandedSections.has('advanced') && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              // REMOVED overflow-hidden from this specific motion div to allow the absolute menu to escape
-              className="z-10"
-            >
-              <div className="p-4 space-y-4">
-                {/* Benchmark Menu */}
-                {!hideBenchmark && (
-                  <div className="relative" ref={menuRef}>
-                    <button
-                      type="button"
-                      ref={menuTriggerRef}
-                      aria-expanded={showBenchmarkMenu}
-                      onClick={() => {
-                        closeAll();
-                        setShowBenchmarkMenu(!showBenchmarkMenu);
-                      }}
-                      disabled={isLocked}
-                      className="w-full flex items-center justify-center gap-2 py-3 rounded-lg border border-indigo-500/50 text-indigo-400 hover:bg-indigo-900/20 disabled:opacity-30 transition-colors touch-target focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
-                    >
-                      <BarChart3 size={16} />
-                      <span className="text-sm font-bold uppercase">
-                        Compare Algorithms
-                      </span>
-                    </button>
-                    <AnimatePresence>
-                      {showBenchmarkMenu && (
-                        <motion.div
-                          initial={{ opacity: 0, y: -10 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -10 }}
-                          // Added z-[110] and shifted it upwards/sideways if needed
-                          className="absolute bottom-full left-0 right-0 mb-2 bg-surface-800 border border-surface-700 rounded-xl shadow-2xl overflow-hidden z-[110] min-w-[240px]"
-                        >
-                          <button
-                      type="button"
-                            onClick={() => {
-                              focusLostRef.current = true;
-                              onQuickBenchmark?.();
-                              setShowBenchmarkMenu(false);
-                            }}
-                            className="w-full flex items-center gap-3 px-4 py-3 hover:bg-surface-700 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
-                          >
-                            <Zap size={16} className="text-amber-400" />
-                            <div className="text-left">
-                              <span className="text-sm font-bold text-surface-200 block">
-                                Quick Comparison
-                              </span>
-                              <span className="text-xs text-surface-400">
-                                Run without visualization
-                              </span>
-                            </div>
-                          </button>
-                          <button
-                      type="button"
-                            onClick={() => {
-                              focusLostRef.current = true;
-                              onVisualRun?.();
-                              setShowBenchmarkMenu(false);
-                            }}
-                            className="w-full flex items-center gap-3 px-4 py-3 hover:bg-surface-700 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
-                          >
-                            <Eye size={16} className="text-primary-400" />
-                            <div className="text-left">
-                              <span className="text-sm font-bold text-surface-200 block">
-                                Visual Comparison
-                              </span>
-                              <span className="text-xs text-surface-400">
-                                Watch algorithms compete
-                              </span>
-                            </div>
-                          </button>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-                )}
-
-                {/* Manual Input for Arrays */}
-                {viewMode !== 'Grid' && (
-                  <form
-                    onSubmit={handleManualSubmit}
-                    noValidate
-                    className="space-y-2"
-                  >
-                    <label
-                      htmlFor={`${id}-manual`}
-                      className="text-xs font-medium text-surface-400 uppercase tracking-wide"
-                    >
-                      Manual Input
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        id={`${id}-manual`}
-                        value={manualInput}
-                        onChange={(e) => {
-                          setManualDraft({
-                            text: e.target.value,
-                            base: serializedArray,
-                          });
-                          setManualError(null);
-                        }}
-                        onFocus={() => setIsManualFocused(true)}
-                        onBlur={() => setIsManualFocused(false)}
-                        aria-invalid={visibleError !== null}
-                        aria-describedby={
-                          visibleError ? `${id}-manual-error` : undefined
-                        }
-                        className={`flex-1 min-w-0 bg-surface-800 border border-surface-700 rounded-lg px-3 py-2 text-sm font-mono text-primary-400 focus:border-primary-500 ${FOCUS_RING}`}
-                        placeholder="[1, 2, 3, ...]"
-                      />
+      {hasAdvanced && (
+        <div className="relative">
+          <SectionHeader
+            id="advanced"
+            icon={Settings}
+            title="Advanced"
+            isExpanded={expandedSections.has('advanced')}
+            onToggle={toggleSection}
+          />
+          <AnimatePresence initial={false}>
+            {expandedSections.has('advanced') && (
+              <motion.div
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                // REMOVED overflow-hidden from this specific motion div to allow the absolute menu to escape
+                className="z-10"
+              >
+                <div className="p-4 space-y-4">
+                  {/* Benchmark Menu */}
+                  {!hideBenchmark && (
+                    <div className="relative" ref={menuRef}>
                       <button
-                        type="submit"
+                        type="button"
+                        ref={menuTriggerRef}
+                        aria-expanded={showBenchmarkMenu}
+                        onClick={() => {
+                          closeAll();
+                          setShowBenchmarkMenu(!showBenchmarkMenu);
+                        }}
                         disabled={isLocked}
-                        className="px-4 py-2 rounded-lg bg-primary-700 hover:bg-primary-800 disabled:opacity-30 transition-colors touch-target focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
+                        className="w-full flex items-center justify-center gap-2 py-3 rounded-lg border border-indigo-500/50 text-indigo-400 hover:bg-indigo-900/20 disabled:opacity-30 transition-colors touch-target focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
                       >
-                        <span className="text-sm font-bold text-white uppercase">
-                          Set
+                        <BarChart3 size={16} />
+                        <span className="text-sm font-bold uppercase">
+                          Compare Algorithms
                         </span>
                       </button>
+                      <AnimatePresence>
+                        {showBenchmarkMenu && (
+                          <motion.div
+                            initial={{ opacity: 0, y: -10 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -10 }}
+                            // Added z-[110] and shifted it upwards/sideways if needed
+                            className="absolute bottom-full left-0 right-0 mb-2 bg-surface-800 border border-surface-700 rounded-xl shadow-2xl overflow-hidden z-[110] min-w-[240px]"
+                          >
+                            <button
+                        type="button"
+                              onClick={() => {
+                                focusLostRef.current = true;
+                                onQuickBenchmark?.();
+                                setShowBenchmarkMenu(false);
+                              }}
+                              className="w-full flex items-center gap-3 px-4 py-3 hover:bg-surface-700 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
+                            >
+                              <Zap size={16} className="text-amber-400" />
+                              <div className="text-left">
+                                <span className="text-sm font-bold text-surface-200 block">
+                                  Quick Comparison
+                                </span>
+                                <span className="text-xs text-surface-400">
+                                  Run without visualization
+                                </span>
+                              </div>
+                            </button>
+                            <button
+                        type="button"
+                              onClick={() => {
+                                focusLostRef.current = true;
+                                onVisualRun?.();
+                                setShowBenchmarkMenu(false);
+                              }}
+                              className="w-full flex items-center gap-3 px-4 py-3 hover:bg-surface-700 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
+                            >
+                              <Eye size={16} className="text-primary-400" />
+                              <div className="text-left">
+                                <span className="text-sm font-bold text-surface-200 block">
+                                  Visual Comparison
+                                </span>
+                                <span className="text-xs text-surface-400">
+                                  Watch algorithms compete
+                                </span>
+                              </div>
+                            </button>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
                     </div>
-                    {visibleError && (
-                      <p
-                        id={`${id}-manual-error`}
-                        role="alert"
-                        className="text-xs text-error-400"
-                      >
-                        {visibleError}
-                      </p>
-                    )}
-                  </form>
-                )}
+                  )}
 
-                {/* Pattern Generation */}
-                {viewMode !== 'Grid' && (
-                  <div
-                    role="group"
-                    aria-labelledby={`${id}-pattern`}
-                    className="space-y-2"
-                  >
-                    <span
-                      id={`${id}-pattern`}
-                      className="block text-xs font-medium text-surface-400 uppercase tracking-wide"
+                  {/* Manual Input for Arrays */}
+                  {showManualInput && (
+                    <form
+                      onSubmit={handleManualSubmit}
+                      noValidate
+                      className="space-y-2"
                     >
-                      Generate Pattern
-                    </span>
-                    <div className="grid grid-cols-2 gap-2">
-                      {[
-                        { key: 'sorted', label: 'Sorted' },
-                        { key: 'reversed', label: 'Reversed' },
-                        { key: 'nearly', label: 'Nearly Sorted' },
-                        { key: 'few-unique', label: 'Few Unique' },
-                      ]
-                        .filter(
-                          (p) => !hideFewUnique || p.key !== 'few-unique',
-                        )
-                        .map((pattern) => (
-                        <button
-                    type="button"
-                          key={pattern.key}
-                          onClick={() =>
-                            onGeneratePattern(
-                              pattern.key as
-                                | 'nearly'
-                                | 'reversed'
-                                | 'sorted'
-                                | 'few-unique',
-                            )
+                      <label
+                        htmlFor={`${id}-manual`}
+                        className="text-xs font-medium text-surface-400 uppercase tracking-wide"
+                      >
+                        Manual Input
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          id={`${id}-manual`}
+                          value={manualInput}
+                          onChange={(e) => {
+                            setManualDraft({
+                              text: e.target.value,
+                              base: serializedArray,
+                            });
+                            setManualError(null);
+                          }}
+                          onFocus={() => setIsManualFocused(true)}
+                          onBlur={() => setIsManualFocused(false)}
+                          aria-invalid={visibleError !== null}
+                          aria-describedby={
+                            visibleError ? `${id}-manual-error` : undefined
                           }
+                          className={`flex-1 min-w-0 bg-surface-800 border border-surface-700 rounded-lg px-3 py-2 text-sm font-mono text-primary-400 focus:border-primary-500 ${FOCUS_RING}`}
+                          placeholder="[1, 2, 3, ...]"
+                        />
+                        <button
+                          type="submit"
                           disabled={isLocked}
-                          className="py-2 rounded-lg bg-surface-800 hover:bg-surface-700 disabled:opacity-30 transition-colors touch-target focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
+                          className="px-4 py-2 rounded-lg bg-primary-700 hover:bg-primary-800 disabled:opacity-30 transition-colors touch-target focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
                         >
-                          <span className="text-xs font-medium text-surface-300">
-                            {pattern.label}
+                          <span className="text-sm font-bold text-white uppercase">
+                            Set
                           </span>
                         </button>
-                      ))}
+                      </div>
+                      {visibleError && (
+                        <p
+                          id={`${id}-manual-error`}
+                          role="alert"
+                          className="text-xs text-error-400"
+                        >
+                          {visibleError}
+                        </p>
+                      )}
+                    </form>
+                  )}
+
+                  {/* Pattern Generation */}
+                  {showPatterns && (
+                    <div
+                      role="group"
+                      aria-labelledby={`${id}-pattern`}
+                      className="space-y-2"
+                    >
+                      <span
+                        id={`${id}-pattern`}
+                        className="block text-xs font-medium text-surface-400 uppercase tracking-wide"
+                      >
+                        Generate Pattern
+                      </span>
+                      <div className="grid grid-cols-2 gap-2">
+                        {[
+                          { key: 'sorted', label: 'Sorted' },
+                          { key: 'reversed', label: 'Reversed' },
+                          { key: 'nearly', label: 'Nearly Sorted' },
+                          { key: 'few-unique', label: 'Few Unique' },
+                        ]
+                          .filter(
+                            (p) => !hideFewUnique || p.key !== 'few-unique',
+                          )
+                          .map((pattern) => (
+                          <button
+                      type="button"
+                            key={pattern.key}
+                            onClick={() =>
+                              onGeneratePattern(
+                                pattern.key as
+                                  | 'nearly'
+                                  | 'reversed'
+                                  | 'sorted'
+                                  | 'few-unique',
+                              )
+                            }
+                            disabled={isLocked}
+                            className="py-2 rounded-lg bg-surface-800 hover:bg-surface-700 disabled:opacity-30 transition-colors touch-target focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
+                          >
+                            <span className="text-xs font-medium text-surface-300">
+                              {pattern.label}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                )}
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+                  )}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      )}
     </div>
   );
 };

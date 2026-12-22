@@ -1,7 +1,7 @@
 # AGENTS.md
 
 ## Overview
-Algo Pulse is a diagnostic and visualization engine for pathfinding, sorting, searching, and tree algorithms. Built with Next.js 16 (App Router), React 19, and Tailwind CSS 4.
+Algo Pulse is a diagnostic and visualization engine for pathfinding, sorting, searching, tree, graph, and linked-list algorithms. Built with Next.js 16 (App Router), React 19, and Tailwind CSS 4.
 
 ## 1. Development Commands
 - **Start Development Server**: `npm run dev`
@@ -97,9 +97,9 @@ Algorithms must be implemented as **Async Generators** to support step-by-step v
 
 ## 3. Directory Structure
 - `src/app/`: App router pages and layouts.
-- `src/components/`: Reusable UI components. `WorkspacePanels` is the shared page layout for controls, tabs and visualization.
+- `src/components/`: Reusable UI components. `WorkspacePanels` is the shared page layout for controls, tabs and visualization. `OperationPicker` is the operation button group of the structure pages.
 - `src/hooks/`: Custom hooks and algorithm implementations. Comparison runs share `useBenchmarkToken` (`benchmark.ts`, cancellation) and `useBenchmarkPause`.
-- `src/structures/`: Logic for specific data structures. `treeAlgorithms.ts` holds the binary search tree generators; the page state is the tree's values in preorder, and `TreeStep` indices refer to that list.
+- `src/structures/`: Logic for specific data structures. `treeAlgorithms.ts` holds the binary search tree generators; the page state is the tree's values in preorder, and `TreeStep` indices refer to that list. `listAlgorithms.ts` and `graphAlgorithms.ts` (with `graphData.ts`) hold the linked-list and graph generators. Their pages keep their own editable data and draw the run's scene over it: `ListStep.list` is a `ListScene` (nodes, links by id, named pointers) and `GraphStep.graph` a `GraphScene` (current node, visited nodes, edge states, notes). `useAlgorithm` returns them as `list` and `graph`, `null` when idle or stopped and kept after a finished run. A step must yield a new scene object, never change one already yielded.
 - `src/types/`: Global and shared type definitions.
 
 ## 4. Cursor & Copilot Rules

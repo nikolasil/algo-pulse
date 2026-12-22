@@ -3,6 +3,10 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import type { SetStateAction } from 'react';
 import type {
   AllStepTypes,
+  GraphScene,
+  GraphStep,
+  ListScene,
+  ListStep,
   StepAction,
   TreeStep,
   VisualState,
@@ -69,7 +73,11 @@ const applyCells = (grid: PathfindingNode[][], cells: CellChange[]) => {
 // Steps only carry what changed; everything else is shared with `prev`.
 const toSnapshot = (step: AllStepTypes, prev: Snapshot): Snapshot => {
   const { array, comparing, pivot, range } = step as Partial<SortStep>;
-  const { action } = step as Partial<SortStep | SearchStep | TreeStep>;
+  const { action } = step as Partial<
+    SortStep | SearchStep | TreeStep | ListStep | GraphStep
+  >;
+  const { list } = step as Partial<ListStep>;
+  const { graph } = step as Partial<GraphStep>;
   const { found } = step as Partial<SearchStep>;
   const { cells } = step as Partial<PathfindingStep>;
   const { visited } = step as Partial<TreeStep>;
@@ -82,6 +90,9 @@ const toSnapshot = (step: AllStepTypes, prev: Snapshot): Snapshot => {
     action,
     found: found ?? prev.found,
     visited: visited ? [...visited] : prev.visited,
+    // Scenes are fresh objects in every step that has one, so no copy is needed
+    list: list ?? prev.list,
+    graph: graph ?? prev.graph,
     range: range ?? prev.range,
     // A new range starts a new partition, so the old pivot no longer applies.
     pivot: pivot ?? (range ? undefined : prev.pivot),
@@ -124,6 +135,8 @@ export const useAlgorithm = (
   const [range, setRange] = useState<[number, number] | null>(null);
   const [pivot, setPivot] = useState<number | null>(null);
   const [visited, setVisited] = useState<number[]>([]);
+  const [list, setList] = useState<ListScene | null>(null);
+  const [graph, setGraph] = useState<GraphScene | null>(null);
   const [variables, setVariables] = useState<
     Record<string, number | string | boolean | undefined>
   >({});
@@ -140,6 +153,12 @@ export const useAlgorithm = (
     setRange(null);
     setPivot(null);
     setVisited([]);
+  }, []);
+
+  // Not part of clearHighlights: scenes last until the next run or a stop
+  const clearScenes = useCallback(() => {
+    setList(null);
+    setGraph(null);
   }, []);
 
   const updateArray = useCallback(
@@ -194,7 +213,8 @@ export const useAlgorithm = (
     setActiveLine(0);
     setVariables({});
     clearHighlights();
-  }, [discardSession, setPaused, clearHighlights]);
+    clearScenes();
+  }, [discardSession, setPaused, clearHighlights, clearScenes]);
 
   useEffect(() => discardSession, [discardSession]);
 
@@ -283,9 +303,10 @@ export const useAlgorithm = (
       setActiveLine(0);
       setVariables({});
       clearHighlights();
+      clearScenes();
       return session;
     },
-    [discardSession, setPaused, clearHighlights],
+    [discardSession, setPaused, clearHighlights, clearScenes],
   );
 
   const applySnapshot = useCallback((state: Snapshot) => {
@@ -301,6 +322,8 @@ export const useAlgorithm = (
     setRange(state.range ?? null);
     setPivot(state.pivot ?? null);
     setVisited(state.visited ?? []);
+    setList(state.list ?? null);
+    setGraph(state.graph ?? null);
   }, []);
 
   const atEnd = useCallback(
@@ -450,6 +473,8 @@ export const useAlgorithm = (
     range,
     pivot,
     visited,
+    list,
+    graph,
     status,
     isPaused,
     hasGenerator,
