@@ -6,6 +6,9 @@ updates:
       interval: monthly
     open-pull-requests-limit: 5
     groups:
+      # These only install when their versions match
+      vitest:
+        patterns: ['vitest', '@vitest/*', '@testing-library/jest-dom']
       # Major versions get their own pull request, since they can break things
       minor-and-patch:
         update-types: [minor, patch]

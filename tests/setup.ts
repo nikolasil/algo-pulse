@@ -1,7 +1,6 @@
-import '@testing-library/jest-dom';
-import { expect, afterEach, vi } from 'vitest';
+import '@testing-library/jest-dom/vitest';
+import { afterEach, vi } from 'vitest';
 import { cleanup } from '@testing-library/react';
-import * as matchers from '@testing-library/jest-dom/matchers';
 import React from 'react';
 import type { ReactNode } from 'react';
 
@@ -9,9 +8,6 @@ interface MockProps {
   children?: ReactNode;
   [key: string]: unknown;
 }
-
-// Extend Vitest's expect
-expect.extend(matchers);
 
 // Cleanup after each test
 afterEach(() => {
