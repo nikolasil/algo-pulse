@@ -6,6 +6,12 @@ Versions follow [Semantic Versioning](https://semver.org), read for a website:
 - **Minor**: a new feature, page or algorithm
 - **Patch**: a fix or small improvement
 
+## 1.1.0
+
+- New Complexity Lab page that counts the real work of sorting algorithms on random, sorted or reversed input
+- Corrected complexity values for Dijkstra, A*, Greedy, the pathfinding best cases, and the space of Quick and Heap sort
+- The growth chart is easier to read, and hovering no longer changes the input size
+
 ## 1.0.1
 
 - Starting, stepping or comparing after a finished sort uses the original data again, not the sorted result
