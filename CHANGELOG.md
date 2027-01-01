@@ -6,6 +6,11 @@ Versions follow [Semantic Versioning](https://semver.org), read for a website:
 - **Minor**: a new feature, page or algorithm
 - **Patch**: a fix or small improvement
 
+## 1.1.1
+
+- On small screens, keyboard focus stays in place when a run or comparison starts or ends
+- A zoomed tree can be moved with the arrow keys
+
 ## 1.1.0
 
 - New Complexity Lab page that counts the real work of sorting algorithms on random, sorted or reversed input

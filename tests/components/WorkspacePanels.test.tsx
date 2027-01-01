@@ -24,6 +24,18 @@ describe('WorkspacePanels run bar', () => {
     </WorkspacePanels>
   );
 
+  const idle = () => (
+    <WorkspacePanels
+      controls={null}
+      code={null}
+      stats={null}
+      history={null}
+      run={{ ...run, active: false }}
+    >
+      chart
+    </WorkspacePanels>
+  );
+
   it('offers the step buttons only when stepping is possible', () => {
     // The bar is shown away from the controls tab
     const { rerender } = render(view(false));
@@ -35,5 +47,26 @@ describe('WorkspacePanels run bar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next step' }));
     expect(run.onStepBack).toHaveBeenCalledTimes(1);
     expect(run.onStepForward).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves focus to the open tab when the bar disappears', () => {
+    const { rerender } = render(view(false));
+    const tab = screen.getByRole('tab', { name: /code/i });
+    fireEvent.click(tab);
+    screen.getByRole('button', { name: 'Stop' }).focus();
+
+    rerender(idle());
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+    expect(tab).toHaveFocus();
+  });
+
+  it('leaves focus alone when it was not in the bar', () => {
+    const { rerender } = render(view(false));
+    const tab = screen.getByRole('tab', { name: /stats/i });
+    fireEvent.click(screen.getByRole('tab', { name: /code/i }));
+    tab.focus();
+
+    rerender(idle());
+    expect(tab).toHaveFocus();
   });
 });
