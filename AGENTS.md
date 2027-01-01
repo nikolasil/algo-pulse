@@ -10,7 +10,8 @@ Algo Pulse is a diagnostic and visualization engine for pathfinding, sorting, se
 - **Type Check**: `npm run typecheck`
 - **Production Server**: `npm run start`
 - **Node**: 24.x (`engines` in `package.json`)
-- **CI**: `.github/workflows/ci.yml` runs lint, typecheck, tests, build and `npm audit` on pushes to `master` and on pull requests.
+- **Versions**: Semantic versioning, explained in `CHANGELOG.md`. A pull request that changes what visitors see runs `npm version <major|minor|patch> --no-git-tag-version` and adds a `## <version>` section to `CHANGELOG.md`. After the merge, `.github/workflows/release.yml` creates the tag and GitHub release; do not create tags by hand.
+- **CI**: `.github/workflows/ci.yml` runs lint, typecheck, tests, build and `npm audit` on pull requests only, since a merge would repeat the same run. Update a branch that is behind `master` before merging it, so that its run covers the result.
 
 ### Testing
 Vitest (jsdom + Testing Library) is configured in `vitest.config.ts`. Tests live in `tests/`, with shared setup in `tests/setup.ts`.

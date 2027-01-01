@@ -83,6 +83,8 @@ const STRUCTURE_MODULES: Category[] = [
   },
 ];
 
+const VERSION = process.env.NEXT_PUBLIC_APP_VERSION;
+
 export default function HomePage() {
   const scrollToContent = () => {
     const element = document.getElementById('core-algorithms');
@@ -191,7 +193,7 @@ export default function HomePage() {
               </p>
             </div>
 
-            <div className="flex gap-16">
+            <div className="flex flex-wrap gap-x-16 gap-y-8">
               <div className="space-y-4">
                 <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest">
                   Engineer
@@ -214,6 +216,19 @@ export default function HomePage() {
                   Source on GitHub
                 </a>
               </div>
+              {VERSION && (
+                <div className="space-y-4">
+                  <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest">
+                    Version
+                  </p>
+                  <a
+                    href="https://github.com/nikolasil/algo-pulse/releases"
+                    className="text-sm font-bold text-white hover:text-cyan-400 transition-colors"
+                  >
+                    v{VERSION}
+                  </a>
+                </div>
+              )}
             </div>
           </div>
         </div>

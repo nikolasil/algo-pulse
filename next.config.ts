@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import packageJson from "./package.json";
 
 const contentSecurityPolicy = [
   "default-src 'self'",
@@ -24,6 +25,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   reactCompiler: true,
   poweredByHeader: false,
+  // Shown in the home page footer
+  env: { NEXT_PUBLIC_APP_VERSION: packageJson.version },
   // Production only: the dev server needs eval and a websocket for hot reload.
   async headers() {
     if (process.env.NODE_ENV !== "production") return [];
