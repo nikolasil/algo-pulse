@@ -7,6 +7,7 @@ import atomDark from 'react-syntax-highlighter/dist/esm/styles/prism/atom-dark';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Code2, Variable, Activity, ChevronDown, ChevronUp } from 'lucide-react';
 import { memo, useLayoutEffect, useRef, useState } from 'react';
+import { ComplexityChart } from '@/components/ComplexityChart';
 import type { Complexity } from '@/hooks/algorithms/general';
 
 interface Props {
@@ -247,6 +248,7 @@ export const CodeViewer = ({ data, activeLine, variables }: Props) => {
                       </span>
                     </div>
                   )}
+                  <ComplexityChart complexity={data.complexity} />
                 </div>
               </motion.div>
             )}

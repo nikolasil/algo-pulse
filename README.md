@@ -18,6 +18,7 @@
 
 * **📊 Multi-Module Visualizers**: Sorting, searching, pathfinding, binary search trees, graphs and linked lists (full list below).
 * **💻 Live Code Trace**: Execution flow visualized through React Syntax Highlighter, synchronized with the current step of the algorithm.
+* **📈 Complexity Chart**: The Complexity section plots how the best, average and worst case grow with the input, with a slider for the input size.
 * **⏱️ Benchmark Mode**: Compare different algorithms on identical datasets, ranked by the work they do (operations, comparisons or cells visited), with path costs for pathfinding.
 * **📜 Telemetry History**: A results panel listing the runs from the current session.
 * **📱 Adaptive UI**: Fully responsive, dark-themed dashboard built with Tailwind CSS and Framer Motion for smooth transitions.
