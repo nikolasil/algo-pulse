@@ -310,17 +310,21 @@ export default function SearchingPage() {
     </>
   );
 
+  const algorithmPicker = (
+    <SelectionAlgorithm
+      algorithm={algorithm}
+      setAlgorithm={selectAlgorithm}
+      algorithmOptions={searchAlgorithms}
+      hasGenerator={hasGenerator}
+      isBenchmarking={isBenchmarking}
+    />
+  );
+
   const sidebarContent = (
     <div className="flex flex-col h-full">
       <NavHeader title="Search Pulse" subtitle="Diagnostic Engine" />
       <div className="flex-1 overflow-y-auto space-y-4 pb-20">
-        <SelectionAlgorithm
-          algorithm={algorithm}
-          setAlgorithm={selectAlgorithm}
-          algorithmOptions={searchAlgorithms}
-          hasGenerator={hasGenerator}
-          isBenchmarking={isBenchmarking}
-        />
+        {algorithmPicker}
         <div className="hidden lg:block">{codeViewer}</div>
         <div className="hidden lg:block">
           <TelemetryLog history={history} />
@@ -337,6 +341,8 @@ export default function SearchingPage() {
       <WorkspacePanels
         controls={
           <>
+            {/* Large screens have it in the sidebar */}
+            <div className="mb-4 space-y-4 lg:hidden">{algorithmPicker}</div>
             <div className="flex px-1 pb-1">
               <MuteButton muted={muted} onToggle={toggleMute} />
             </div>

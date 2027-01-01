@@ -1,6 +1,6 @@
 # 💠 ALGO PULSE | Visual Algorithm
 
-[![CI](https://github.com/nikolasil/algo-pulse/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/nikolasil/algo-pulse/actions/workflows/ci.yml)
+[![Release](https://github.com/nikolasil/algo-pulse/actions/workflows/release.yml/badge.svg?branch=master)](https://github.com/nikolasil/algo-pulse/releases)
 
 **Live demo:** https://algo-pulse-peach.vercel.app
 
@@ -59,6 +59,10 @@ npm run dev      # http://localhost:3000
 | `npm run typecheck` | TypeScript, no emit |
 | `npm test` | Vitest in watch mode (`npm test -- --run` for a single pass) |
 | `npm test -- <path>` | Run one test file |
+
+## 🏷️ Versions
+
+Changes are listed in [CHANGELOG.md](CHANGELOG.md), and the home page footer shows the live version. To release one, run `npm version minor --no-git-tag-version` (or `major` / `patch`) in the pull request and add a section for it to the changelog. Merging it creates the tag and the GitHub release.
 
 ## 🛠️ Technical Stack
 

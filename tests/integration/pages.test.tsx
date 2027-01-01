@@ -14,6 +14,9 @@ import SortingPage from '@/app/algorithms/sorting/page';
 const click = (name: string | RegExp) =>
   fireEvent.click(screen.getByRole('button', { name }));
 
+/** The sidebar's; small screens show a second one with the controls. */
+const picker = () => screen.getAllByRole('combobox')[0];
+
 const setSpeed = (ms: number) =>
   fireEvent.change(screen.getByRole('slider', { name: /delay/i }), {
     target: { value: String(ms) },
@@ -68,6 +71,27 @@ describe('Sorting page', () => {
     expect(b).toBeLessThan(c);
   });
 
+  it('gives the next run the original data, not the sorted result', async () => {
+    render(<SortingPage />);
+    setValues('[30, 10, 20]');
+    const original = heights();
+    setSpeed(1);
+    click('Start');
+    await screen.findByText('SORTED', {}, LONG);
+    expect(heights()).not.toEqual(original);
+
+    fireEvent.change(picker(), { target: { value: 'Quick' } });
+    expect(heights()).toEqual(original);
+
+    click('Start');
+    await waitFor(
+      () => expect(screen.getAllByText('SORTED')).toHaveLength(2),
+      LONG,
+    );
+    click('Step');
+    expect(heights()).toEqual(original);
+  });
+
   it('resets the time when the data changes', async () => {
     render(<SortingPage />);
     setValues('[30, 10, 20]');
@@ -111,7 +135,7 @@ describe('Sorting page', () => {
 
     const dialog = await screen.findByRole('dialog', {}, LONG);
     expect(within(dialog).getAllByText('Counting').length).toBeGreaterThan(0);
-    expect(screen.getByRole('combobox')).toHaveValue('Bubble');
+    expect(picker()).toHaveValue('Bubble');
   }, 20000);
 
   it('pauses, resumes and runs to completion', async () => {
@@ -145,7 +169,7 @@ describe('Sorting page', () => {
     click('Stop');
 
     expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument();
-    expect(screen.getByRole('combobox')).toHaveValue('Bubble');
+    expect(picker()).toHaveValue('Bubble');
     expect(heights()).toEqual(before);
     expect(screen.getByRole('status')).toHaveTextContent('Comparison stopped');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -155,9 +179,9 @@ describe('Sorting page', () => {
     window.history.replaceState(null, '', '/?algo=Quick');
     render(<SortingPage />);
     await act(async () => {});
-    expect(screen.getByRole('combobox')).toHaveValue('Quick');
+    expect(picker()).toHaveValue('Quick');
 
-    fireEvent.change(screen.getByRole('combobox'), {
+    fireEvent.change(picker(), {
       target: { value: 'Heap' },
     });
     expect(window.location.search).toBe('?algo=Heap');
@@ -181,7 +205,7 @@ describe('Searching page', () => {
     });
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
 
-    fireEvent.change(screen.getByRole('combobox'), {
+    fireEvent.change(picker(), {
       target: { value: 'Binary' },
     });
     expect(screen.getByText(/needs sorted data/i)).toBeInTheDocument();
@@ -207,7 +231,7 @@ describe('Searching page comparison', () => {
 
     const dialog = await screen.findByRole('dialog', {}, LONG);
     expect(within(dialog).getAllByText('FOUND')).toHaveLength(5);
-    expect(screen.getByRole('combobox')).toHaveValue('Linear');
+    expect(picker()).toHaveValue('Linear');
   }, 20000);
 });
 
@@ -251,7 +275,7 @@ describe('Pathfinding page', () => {
     const dialog = await screen.findByRole('dialog', {}, LONG);
     expect(within(dialog).getAllByText('FOUND')).toHaveLength(7);
     expect(within(dialog).queryByText('MISS')).not.toBeInTheDocument();
-    expect(screen.getByRole('combobox')).toHaveValue('Dijkstra');
+    expect(picker()).toHaveValue('Dijkstra');
   }, 20000);
 });
 
@@ -266,7 +290,7 @@ describe('Sorting page captions and run bar', () => {
 
   it('names the operation and what the marked bar is', async () => {
     render(<SortingPage />);
-    fireEvent.change(screen.getByRole('combobox'), {
+    fireEvent.change(picker(), {
       target: { value: 'Insertion' },
     });
     setValues('[30, 10, 20]');
@@ -281,7 +305,7 @@ describe('Sorting page captions and run bar', () => {
 
   it('calls the Selection sort marker the current position', async () => {
     render(<SortingPage />);
-    fireEvent.change(screen.getByRole('combobox'), {
+    fireEvent.change(picker(), {
       target: { value: 'Selection' },
     });
     setValues('[30, 10, 20]');
@@ -330,7 +354,7 @@ describe('Sorting page captions and run bar', () => {
     await pause(1000);
 
     expect(heights()).toEqual(held);
-    expect(screen.getByRole('combobox')).toHaveValue('Bubble');
+    expect(picker()).toHaveValue('Bubble');
     click('Stop');
   }, 20000);
 
@@ -451,7 +475,7 @@ describe('Pathfinding page grid and costs', () => {
     'shows the true cost of the %s path',
     async (algorithm) => {
       render(<PathfindingPage />);
-      fireEvent.change(screen.getByRole('combobox'), {
+      fireEvent.change(picker(), {
         target: { value: algorithm },
       });
       muddyGrid();

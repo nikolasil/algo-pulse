@@ -1,8 +1,7 @@
 name: CI
 
+# Not on master: a merge would repeat the run of its pull request
 on:
-  push:
-    branches: [master]
   pull_request:
 
 permissions:

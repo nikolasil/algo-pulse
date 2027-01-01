@@ -60,6 +60,19 @@ describe('Trees page', () => {
     await screen.findByRole('img', { name: /empty/i }, LONG);
   }, 20000);
 
+  it('says so when the inserted value is already in the tree', async () => {
+    render(<TreeTraversalPage />);
+    setTree('[5]');
+    setSpeed(1);
+    setTarget(5);
+    click('Start');
+    expect(
+      await screen.findByText('Result: 5 is already in the tree', {}, LONG),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Already in the tree')).toBeInTheDocument();
+    expect(screen.queryByText('Inserted')).not.toBeInTheDocument();
+  });
+
   it('prints a traversal', async () => {
     render(<TreeTraversalPage />);
     setTree('[2, 3, 1]');
