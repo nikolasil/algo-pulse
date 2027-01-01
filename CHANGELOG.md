@@ -6,6 +6,13 @@ Versions follow [Semantic Versioning](https://semver.org), read for a website:
 - **Minor**: a new feature, page or algorithm
 - **Patch**: a fix or small improvement
 
+## 1.0.1
+
+- Starting, stepping or comparing after a finished sort uses the original data again, not the sorted result
+- Tree and linked-list results are shown in full under the drawing
+- Inserting a value that is already in the tree is no longer labelled "Inserted"
+- Phones show the algorithm picker in the Controls tab
+
 ## 1.0.0
 
 The first numbered version.

@@ -72,6 +72,18 @@ describe('Linked list page', () => {
     expect(screen.getByLabelText('Manual Input')).toHaveValue('[3,2,1]');
   }, 20000);
 
+  it('shows the full result under the list', async () => {
+    render(<LinkedListPage />);
+    setList('[1, 2, 3]');
+    setSpeed(1);
+    click('Find Cycle');
+    choose('Cycle back to', '1');
+    click('Start');
+    expect(
+      await screen.findByText(/^Result: cycle starts at 2/, {}, LONG),
+    ).toBeInTheDocument();
+  }, 20000);
+
   it('restores the list on Stop', async () => {
     render(<LinkedListPage />);
     setList('[1, 2, 3]');

@@ -358,12 +358,23 @@ export default function TreeTraversalPage() {
           visited={visited}
           found={found}
           currentLabel={algoData.needsValue ? 'Comparing' : 'Current'}
-          foundLabel={operation === 'Insert' ? 'Inserted' : 'Found'}
+          foundLabel={
+            operation !== 'Insert'
+              ? 'Found'
+              : String(variables.status).includes('already')
+                ? 'Already in the tree'
+                : 'Inserted'
+          }
         />
         <p className="mt-2 text-xs text-surface-400">
           Manual input is inserted in order with duplicates skipped (up to{' '}
           {MAX_TREE_NODES} nodes), then listed in preorder.
         </p>
+        {status === 'done' && typeof variables.status === 'string' && (
+          <p className="mt-2 text-sm text-surface-200 break-words">
+            Result: {variables.status}
+          </p>
+        )}
         {output !== undefined && (
           <p className="mt-2 text-sm font-mono text-surface-200 break-words">
             Output: {output || '—'}
