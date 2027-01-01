@@ -21,6 +21,7 @@
 * **📈 Complexity Chart**: The Complexity section plots how the best, average and worst case grow with the input, with a slider for the input size.
 * **🧪 Complexity Lab**: The `/complexity` page counts the operations of up to three sorting algorithms on random, sorted or reversed input, and shows how the work grows.
 * **💬 Plain Explanations**: Bubble, Insertion and Quick sort, and Linear and Binary search, say why each step happens.
+* **🧠 Predict the Next Step**: A quiz that stops a run at each comparison, asks what happens next and explains the answer.
 * **🎯 Best and Worst Cases**: One click loads an input that makes the chosen sorting or searching algorithm do little or much work.
 * **⏱️ Benchmark Mode**: Compare different algorithms on identical datasets, ranked by the work they do (operations, comparisons or cells visited), with path costs for pathfinding.
 * **📜 Telemetry History**: A results panel listing the runs from the current session.

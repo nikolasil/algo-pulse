@@ -14,6 +14,8 @@ import { ControlPanel } from '@/components/ControlPanel';
 import { LayoutWrapper } from '@/components/LayoutWrapper';
 import { MuteButton } from '@/components/MuteButton';
 import { NavHeader } from '@/components/NavHeader';
+import { QuizPanel } from '@/components/QuizPanel';
+import { QuizToggle } from '@/components/QuizToggle';
 import { SelectionAlgorithm } from '@/components/SelectionAlgorithm';
 import { StatCard, StatDashboard } from '@/components/StatCard';
 import { StepExplanation } from '@/components/StepExplanation';
@@ -30,6 +32,7 @@ import { useAlgorithm } from '@/hooks/useAlgorithm';
 import { useBenchmarkPause } from '@/hooks/useBenchmarkPause';
 import { useAudio } from '@/hooks/useAudio';
 import { useSearchingLogic } from '@/hooks/useSearchingLogic';
+import { useQuiz } from '@/hooks/useQuiz';
 import { useStopwatch } from '@/hooks/useStopwatch';
 
 const toSorted = (values: number[]) => [...values].sort((a, b) => a - b);
@@ -110,9 +113,13 @@ export default function SearchingPage() {
     }
   }, [generateRandom, arraySize]);
 
+  const shownStep = { line: activeLine, action, variables, array: data, target };
+  const quiz = useQuiz(algorithm, shownStep, { isPaused, isBenchmarking });
+
   // Highlights refer to the old order, so they are cleared with the selection
   const selectAlgorithm = (next: SearchAlgorithmType) => {
     stopSimulation();
+    quiz.reset();
     saveAlgorithm(next);
   };
 
@@ -128,6 +135,14 @@ export default function SearchingPage() {
   const handleExecute = async () => {
     unlock();
     setNotice('');
+    if (quiz.isActive) {
+      // Not timed or logged: most of the time goes into thinking
+      isTimedRef.current = false;
+      stopwatch.reset();
+      quiz.reset();
+      await runSimulation(createRun(), playShown(data), quiz.pauseAt);
+      return;
+    }
     isTimedRef.current = true;
     stopwatch.start();
     if (!(await runSimulation(createRun(), playShown(data)))) return;
@@ -161,7 +176,7 @@ export default function SearchingPage() {
     unlock();
     if (isTimedRef.current) stopwatch.resume();
     // True only when this call owns the run, i.e. it was started by stepping
-    if (await runSimulation(generatorRef.current, playShown(data))) {
+    if (await runSimulation(generatorRef.current, playShown(data), quiz.pauseAt)) {
       stopwatch.pause();
     }
   };
@@ -171,6 +186,7 @@ export default function SearchingPage() {
     setNotice('');
     isTimedRef.current = false;
     stopwatch.reset();
+    quiz.reset();
     startStepByStep(createRun());
     stepForward();
   };
@@ -356,6 +372,11 @@ export default function SearchingPage() {
                 setTypedTarget(value ?? null);
               }}
             />
+            <QuizToggle
+              quiz={quiz}
+              disabled={hasGenerator || isBenchmarking}
+              size={data.length}
+            />
             <div className="flex px-1 pb-1">
               <MuteButton muted={muted} onToggle={toggleMute} />
             </div>
@@ -438,17 +459,19 @@ export default function SearchingPage() {
           caption={caption || '\u00a0'}
           className="min-h-[200px] lg:min-h-[300px]"
         />
-        {hasExplanations(algorithm) && (
-          <StepExplanation
-            text={explainStep(algorithm, {
-              line: activeLine,
-              action,
-              variables,
-              array: data,
-              target,
-            })}
-            announce={hasGenerator && isPaused}
+        {quiz.isActive ? (
+          <QuizPanel
+            quiz={quiz}
+            explanation={explainStep(algorithm, shownStep)}
+            onContinue={handleTogglePause}
           />
+        ) : (
+          hasExplanations(algorithm) && (
+            <StepExplanation
+              text={explainStep(algorithm, shownStep)}
+              announce={hasGenerator && isPaused}
+            />
+          )
         )}
       </WorkspacePanels>
 

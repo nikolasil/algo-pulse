@@ -35,12 +35,16 @@ interface Session {
   stopped: boolean;
   looping: boolean;
   onStep?: OnStep;
+  pauseAt?: PauseAt;
   /** Ends the run loop's current sleep early. */
   wake?: () => void;
 }
 
 /** Called for each comparison with the value at `index` of the step's array. */
 type OnStep = (value: number, index: number) => void;
+
+/** Called for each step shown by a run; true pauses the run there. */
+type PauseAt = (state: Snapshot) => boolean;
 
 const PAUSE_POLL_MS = 100;
 
@@ -101,12 +105,17 @@ const toSnapshot = (step: AllStepTypes, prev: Snapshot): Snapshot => {
 };
 
 /**
- * Stores the latest onStep and claims the session's run loop. False if a loop
+ * Stores the latest callbacks and claims the session's run loop. False if a loop
  * is already active. Lives outside the hook so that the React Compiler does not
  * treat the write as a mutation of the ref.
  */
-function claimLoop(session: Session, onStep?: OnStep): boolean {
+function claimLoop(
+  session: Session,
+  onStep?: OnStep,
+  pauseAt?: PauseAt,
+): boolean {
   if (onStep) session.onStep = onStep;
+  if (pauseAt) session.pauseAt = pauseAt;
   if (session.looping) return false;
   session.looping = true;
   return true;
@@ -393,6 +402,7 @@ export const useAlgorithm = (
     async <T extends AllStepTypes>(
       algoGenerator: AsyncGenerator<T>,
       onStep?: OnStep,
+      pauseAt?: PauseAt,
     ): Promise<boolean> => {
       const current = sessionRef.current;
       const session =
@@ -402,7 +412,7 @@ export const useAlgorithm = (
 
       setPaused(false);
       setStatus('running');
-      if (!claimLoop(session, onStep)) return false;
+      if (!claimLoop(session, onStep, pauseAt)) return false;
 
       try {
         while (!session.stopped && !session.completed) {
@@ -415,6 +425,10 @@ export const useAlgorithm = (
             if (index !== undefined) {
               const val = state.array?.[index];
               if (val !== undefined) session.onStep?.(val, index);
+            }
+            if (session.pauseAt?.(state)) {
+              setPaused(true);
+              setStatus('paused');
             }
             await sleep(session, speedRef.current);
           } else if (session.exhausted) {

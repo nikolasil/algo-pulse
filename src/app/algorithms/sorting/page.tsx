@@ -15,6 +15,8 @@ import { ElapsedTime } from '@/components/ElapsedTime';
 import { LayoutWrapper } from '@/components/LayoutWrapper';
 import { MuteButton } from '@/components/MuteButton';
 import { NavHeader } from '@/components/NavHeader';
+import { QuizPanel } from '@/components/QuizPanel';
+import { QuizToggle } from '@/components/QuizToggle';
 import { SelectionAlgorithm } from '@/components/SelectionAlgorithm';
 import { StatCard, StatDashboard } from '@/components/StatCard';
 import { StepExplanation } from '@/components/StepExplanation';
@@ -31,6 +33,7 @@ import { useAlgorithm } from '@/hooks/useAlgorithm';
 import { useBenchmarkPause } from '@/hooks/useBenchmarkPause';
 import { useAudio } from '@/hooks/useAudio';
 import { useSortingLogic } from '@/hooks/useSortingLogic';
+import { useQuiz } from '@/hooks/useQuiz';
 import { useStopwatch } from '@/hooks/useStopwatch';
 
 /** What the `pivot` bar stands for, where it is not a pivot. */
@@ -98,6 +101,9 @@ export default function SortingPage() {
     }
   }, [generateRandom, arraySize]);
 
+  const shownStep = { line: activeLine, action, variables, array: array };
+  const quiz = useQuiz(algorithm, shownStep, { isPaused, isBenchmarking });
+
   const createRun = useCallback(
     (input: number[]) => getAlgoData(algorithm).gen({ array: [...input] }),
     [algorithm, getAlgoData],
@@ -115,6 +121,14 @@ export default function SortingPage() {
     setNotice('');
     const input = restoreInput();
     runStartRef.current = [...input];
+    if (quiz.isActive) {
+      // Not timed or logged: most of the time goes into thinking
+      isTimedRef.current = false;
+      stopwatch.reset();
+      quiz.reset();
+      await runSimulation(createRun(input), playTone, quiz.pauseAt);
+      return;
+    }
     isTimedRef.current = true;
     stopwatch.start();
     if (!(await runSimulation(createRun(input), playTone))) return;
@@ -147,7 +161,7 @@ export default function SortingPage() {
     unlock();
     if (isTimedRef.current) stopwatch.resume();
     // True only when this call owns the run, i.e. it was started by stepping
-    if (await runSimulation(generatorRef.current, playTone)) stopwatch.pause();
+    if (await runSimulation(generatorRef.current, playTone, quiz.pauseAt)) stopwatch.pause();
   };
 
   const handleStepStart = () => {
@@ -157,6 +171,7 @@ export default function SortingPage() {
     runStartRef.current = [...input];
     isTimedRef.current = false;
     stopwatch.reset();
+    quiz.reset();
     startStepByStep(createRun(input));
     stepForward();
   };
@@ -296,6 +311,7 @@ export default function SortingPage() {
         stopSimulation();
         stopwatch.reset();
         restoreInput();
+        quiz.reset();
         selectAlgorithm(next);
       }}
       algorithmOptions={sortingAlgorithms}
@@ -335,6 +351,11 @@ export default function SortingPage() {
                   stopSimulation();
                   setArray(values);
                 })}
+            />
+            <QuizToggle
+              quiz={quiz}
+              disabled={hasGenerator || isBenchmarking}
+              size={array.length}
             />
             <div className="flex px-1 pb-1">
               <MuteButton muted={muted} onToggle={toggleMute} />
@@ -405,16 +426,19 @@ export default function SortingPage() {
           caption={caption || '\u00a0'}
           className="min-h-[200px] lg:min-h-[300px]"
         />
-        {hasExplanations(algorithm) && (
-          <StepExplanation
-            text={explainStep(algorithm, {
-              line: activeLine,
-              action,
-              variables,
-              array,
-            })}
-            announce={hasGenerator && isPaused}
+        {quiz.isActive ? (
+          <QuizPanel
+            quiz={quiz}
+            explanation={explainStep(algorithm, shownStep)}
+            onContinue={handleTogglePause}
           />
+        ) : (
+          hasExplanations(algorithm) && (
+            <StepExplanation
+              text={explainStep(algorithm, shownStep)}
+              announce={hasGenerator && isPaused}
+            />
+          )
         )}
       </WorkspacePanels>
 
