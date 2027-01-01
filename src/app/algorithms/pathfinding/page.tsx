@@ -350,48 +350,54 @@ export default function GridPage() {
     </>
   );
 
+  const algorithmPicker = (
+    <>
+      <SelectionAlgorithm
+        algorithm={algorithm}
+        setAlgorithm={(next) => {
+          replaceGrid(resetGrid);
+          selectAlgorithm(next);
+        }}
+        algorithmOptions={pathfindingAlgorithms}
+        hasGenerator={hasGenerator}
+        isBenchmarking={isBenchmarking}
+      />
+      {hasHeuristic(algorithm) && (
+        <div className="pt-2 border-t border-surface-800">
+          <h2 className="text-xs font-medium text-surface-400 uppercase tracking-wide mb-2">
+            Heuristic
+          </h2>
+          <div className="flex flex-wrap gap-1">
+            {pathfindingHeuristics.map((h) => (
+              <button
+                key={h}
+                type="button"
+                aria-pressed={heuristic === h}
+                disabled={hasGenerator || isBenchmarking}
+                onClick={() => {
+                  replaceGrid(resetGrid);
+                  selectHeuristic(h);
+                }}
+                className={`px-3 py-1.5 rounded text-xs font-medium transition-colors disabled:opacity-50 ${
+                  heuristic === h
+                    ? 'bg-primary-500/20 text-primary-400'
+                    : 'bg-surface-800 text-surface-400 hover:bg-surface-700'
+                }`}
+              >
+                {h}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  );
+
   const sidebarContent = (
     <div className="flex flex-col h-full">
       <NavHeader title="Pathfinding Pulse" subtitle="Diagnostic Engine" />
       <div className="flex-1 overflow-y-auto space-y-4 pb-20">
-        <SelectionAlgorithm
-          algorithm={algorithm}
-          setAlgorithm={(next) => {
-            replaceGrid(resetGrid);
-            selectAlgorithm(next);
-          }}
-          algorithmOptions={pathfindingAlgorithms}
-          hasGenerator={hasGenerator}
-          isBenchmarking={isBenchmarking}
-        />
-        {hasHeuristic(algorithm) && (
-          <div className="pt-2 border-t border-surface-800">
-            <h2 className="text-xs font-medium text-surface-400 uppercase tracking-wide mb-2">
-              Heuristic
-            </h2>
-            <div className="flex flex-wrap gap-1">
-              {pathfindingHeuristics.map((h) => (
-                <button
-                  key={h}
-                  type="button"
-                  aria-pressed={heuristic === h}
-                  disabled={hasGenerator || isBenchmarking}
-                  onClick={() => {
-                    replaceGrid(resetGrid);
-                    selectHeuristic(h);
-                  }}
-                  className={`px-3 py-1.5 rounded text-xs font-medium transition-colors disabled:opacity-50 ${
-                    heuristic === h
-                      ? 'bg-primary-500/20 text-primary-400'
-                      : 'bg-surface-800 text-surface-400 hover:bg-surface-700'
-                  }`}
-                >
-                  {h}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+        {algorithmPicker}
         <div className="hidden lg:block">{codeViewer}</div>
         <div className="hidden lg:block">
           <TelemetryLog history={history} />
@@ -407,36 +413,40 @@ export default function GridPage() {
       </p>
       <WorkspacePanels
         controls={
-          <ControlPanel
-            size={dimensions.cols}
-            maxSize={MAX_COLS}
-            itemUnit="columns"
-            sizeLabel="Grid width"
-            sizeShower={true}
-            speed={speed}
-            isPaused={isBenchmarking ? comparisonPause.paused : isPaused}
-            canPause={canPause}
-            isBenchmarking={isBenchmarking}
-            hasGenerator={hasGenerator}
-            viewMode="Grid"
-            brush={brush}
-            onBrushChange={setBrush}
-            onSpeedChange={setSpeed}
-            onSizeChange={handleResize}
-            onExecute={handleExecute}
-            onStop={handleStop}
-            onTogglePause={handleTogglePause}
-            onStepBack={stepBackward}
-            onStepForward={stepForward}
-            onStartStepByStep={handleStepStart}
-            randomLabel="Clear"
-            onGenerate={() => replaceGrid(createGrid(dimensions))}
-            onGenerateMaze={() => replaceGrid(createMaze(dimensions))}
-            onGeneratePattern={() => {}}
-            onManualUpdate={() => {}}
-            onQuickBenchmark={() => runBenchmark(false)}
-            onVisualRun={() => runBenchmark(true)}
-          />
+          <>
+            {/* Large screens have it in the sidebar */}
+            <div className="mb-4 space-y-4 lg:hidden">{algorithmPicker}</div>
+            <ControlPanel
+              size={dimensions.cols}
+              maxSize={MAX_COLS}
+              itemUnit="columns"
+              sizeLabel="Grid width"
+              sizeShower={true}
+              speed={speed}
+              isPaused={isBenchmarking ? comparisonPause.paused : isPaused}
+              canPause={canPause}
+              isBenchmarking={isBenchmarking}
+              hasGenerator={hasGenerator}
+              viewMode="Grid"
+              brush={brush}
+              onBrushChange={setBrush}
+              onSpeedChange={setSpeed}
+              onSizeChange={handleResize}
+              onExecute={handleExecute}
+              onStop={handleStop}
+              onTogglePause={handleTogglePause}
+              onStepBack={stepBackward}
+              onStepForward={stepForward}
+              onStartStepByStep={handleStepStart}
+              randomLabel="Clear"
+              onGenerate={() => replaceGrid(createGrid(dimensions))}
+              onGenerateMaze={() => replaceGrid(createMaze(dimensions))}
+              onGeneratePattern={() => {}}
+              onManualUpdate={() => {}}
+              onQuickBenchmark={() => runBenchmark(false)}
+              onVisualRun={() => runBenchmark(true)}
+            />
+          </>
         }
         code={codeViewer}
         stats={<StatDashboard className="mb-4">{statCards}</StatDashboard>}

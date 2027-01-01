@@ -99,20 +99,28 @@ export default function SortingPage() {
     [algorithm, getAlgoData],
   );
 
+  /** The data to sort. After a finished run that is its input, not its result. */
+  const restoreInput = () => {
+    if (status !== 'done') return array;
+    setArray(runStartRef.current);
+    return runStartRef.current;
+  };
+
   const handleExecute = async () => {
     unlock();
     setNotice('');
-    runStartRef.current = [...array];
+    const input = restoreInput();
+    runStartRef.current = [...input];
     isTimedRef.current = true;
     stopwatch.start();
-    if (!(await runSimulation(createRun(array), playTone))) return;
+    if (!(await runSimulation(createRun(input), playTone))) return;
 
     const time = Math.round(stopwatch.pause());
     setHistory((prev) => [
       {
         id: Date.now(),
         algorithm,
-        size: array.length,
+        size: input.length,
         time,
         timing: 'animated',
       },
@@ -141,10 +149,11 @@ export default function SortingPage() {
   const handleStepStart = () => {
     unlock();
     setNotice('');
-    runStartRef.current = [...array];
+    const input = restoreInput();
+    runStartRef.current = [...input];
     isTimedRef.current = false;
     stopwatch.reset();
-    startStepByStep(createRun(array));
+    startStepByStep(createRun(input));
     stepForward();
   };
 
@@ -167,7 +176,7 @@ export default function SortingPage() {
 
   const runBenchmark = async (isVisual: boolean) => {
     if (isVisual) unlock();
-    const original = [...array];
+    const original = [...restoreInput()];
     const originalAlgorithm = algorithm;
     const originalSpeed = speed;
     const token = benchmark.begin(() => {
@@ -276,21 +285,26 @@ export default function SortingPage() {
     </>
   );
 
+  const algorithmPicker = (
+    <SelectionAlgorithm
+      algorithm={algorithm}
+      setAlgorithm={(next) => {
+        stopSimulation();
+        stopwatch.reset();
+        restoreInput();
+        selectAlgorithm(next);
+      }}
+      algorithmOptions={sortingAlgorithms}
+      hasGenerator={hasGenerator}
+      isBenchmarking={isBenchmarking}
+    />
+  );
+
   const sidebarContent = (
     <div className="flex flex-col h-full">
       <NavHeader title="Sort Pulse" subtitle="Diagnostic Engine" />
       <div className="flex-1 overflow-y-auto space-y-4 pb-20">
-        <SelectionAlgorithm
-          algorithm={algorithm}
-          setAlgorithm={(next) => {
-            stopSimulation();
-            stopwatch.reset();
-            selectAlgorithm(next);
-          }}
-          algorithmOptions={sortingAlgorithms}
-          hasGenerator={hasGenerator}
-          isBenchmarking={isBenchmarking}
-        />
+        {algorithmPicker}
         <div className="hidden lg:block">{codeViewer}</div>
         <div className="hidden lg:block">
           <TelemetryLog history={history} />
@@ -307,6 +321,8 @@ export default function SortingPage() {
       <WorkspacePanels
         controls={
           <>
+            {/* Large screens have it in the sidebar */}
+            <div className="mb-4 space-y-4 lg:hidden">{algorithmPicker}</div>
             <div className="flex px-1 pb-1">
               <MuteButton muted={muted} onToggle={toggleMute} />
             </div>

@@ -455,6 +455,11 @@ export default function LinkedListPage() {
             : 'Singly linked list.'}{' '}
           Up to {MAX_LIST_NODES} nodes.
         </p>
+        {status === 'done' && typeof variables.status === 'string' && (
+          <p className="mt-2 text-sm text-surface-200 break-words">
+            Result: {variables.status}
+          </p>
+        )}
       </WorkspacePanels>
 
       {/* Desktop Stats */}
