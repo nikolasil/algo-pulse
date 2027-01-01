@@ -251,7 +251,8 @@ export const ControlPanel = ({
     const hidden = getComputedStyle(actions).display === 'none';
     const next = hidden
       ? document.querySelector<HTMLButtonElement>(
-          '[data-run-pause]:not(:disabled)',
+          // The first in the page: Pause, unless there is nothing to pause
+          '[data-run-pause]:not(:disabled), [data-run-stop]',
         )
       : actions.querySelector<HTMLButtonElement>(
           '[data-autofocus]:not(:disabled)',

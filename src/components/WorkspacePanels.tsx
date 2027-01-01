@@ -1,6 +1,12 @@
 'use client';
 
-import { useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import type { ReactNode } from 'react';
 import { Pause, Play, SkipBack, SkipForward, Square } from 'lucide-react';
 import {
@@ -74,6 +80,27 @@ export const WorkspacePanels = ({
   const showRunBar =
     run?.active === true && (isCompact || activeTab !== 'controls');
 
+  /** Set when the run bar disappears while one of its buttons has focus. */
+  const focusLostRef = useRef(false);
+  // The ref cleanup runs before the bar leaves the page
+  const trackBar = useCallback((bar: HTMLDivElement | null) => {
+    if (!bar) return;
+    return () => {
+      if (bar.contains(document.activeElement)) focusLostRef.current = true;
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!focusLostRef.current) return;
+    focusLostRef.current = false;
+    const start =
+      activeTab === 'controls' &&
+      document
+        .getElementById(getMobilePanelId('controls'))
+        ?.querySelector<HTMLElement>('[data-autofocus]:not(:disabled)');
+    (start || document.getElementById(getMobileTabId(activeTab)))?.focus();
+  }, [showRunBar, activeTab]);
+
   return (
     <div
       className={`flex-1 flex flex-col lg:block overflow-y-auto lg:overflow-visible ${showRunBar ? 'pb-20 lg:pb-0' : ''}`}
@@ -93,7 +120,10 @@ export const WorkspacePanels = ({
       )}
       <div className="order-first lg:order-none p-4 lg:p-6">{children}</div>
       {showRunBar && (
-        <div className="fixed inset-x-0 bottom-0 z-30 flex gap-2 p-3 bg-surface-900 border-t border-surface-800 lg:hidden">
+        <div
+          ref={trackBar}
+          className="fixed inset-x-0 bottom-0 z-30 flex gap-2 p-3 bg-surface-900 border-t border-surface-800 lg:hidden"
+        >
           {run.canStep && (
             <>
               <button
@@ -130,6 +160,7 @@ export const WorkspacePanels = ({
           </button>
           <button
             type="button"
+            data-run-stop
             onClick={run.onStop}
             className={`${RUN_BUTTON} bg-error-500 text-surface-950`}
           >

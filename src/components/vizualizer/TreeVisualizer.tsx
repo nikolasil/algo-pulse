@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import type { PointerEvent } from 'react';
+import type { KeyboardEvent, PointerEvent } from 'react';
 import { Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
 import { buildTree } from '@/structures/treeAlgorithms';
 import type { TreeNode } from '@/structures/treeAlgorithms';
@@ -36,6 +36,14 @@ const MIN_HEIGHT = 260;
 const MAX_HEIGHT_SHARE = 0.55;
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 6;
+/** Screen pixels per key press. */
+const KEY_PAN = 40;
+const KEY_DIRECTIONS: Record<string, [number, number]> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+};
 
 /** x is the inorder position, so two nodes can never overlap. */
 const layoutTree = (root: TreeNode | null) => {
@@ -211,6 +219,14 @@ export const TreeVisualizer = ({
     dragRef.current = null;
   };
 
+  const handleKeyDown = (e: KeyboardEvent<SVGSVGElement>) => {
+    const direction = KEY_DIRECTIONS[e.key];
+    if (!isZoomed || !direction || e.ctrlKey || e.metaKey || e.altKey) return;
+    // Also keeps the page from scrolling and a paused run from stepping
+    e.preventDefault();
+    panBy(direction[0] * KEY_PAN, direction[1] * KEY_PAN);
+  };
+
   const fit = () => {
     setZoom(1);
     setPan({ x: 0, y: 0 });
@@ -281,10 +297,14 @@ export const TreeVisualizer = ({
         viewBox={viewBox}
         preserveAspectRatio="xMidYMid meet"
         role="img"
-        aria-label={label}
-        className={`w-full flex-1 min-h-0 select-none cursor-grab active:cursor-grabbing ${
+        aria-label={
+          isZoomed ? `${label}. Use the arrow keys to move the view.` : label
+        }
+        tabIndex={isZoomed ? 0 : undefined}
+        className={`w-full flex-1 min-h-0 select-none cursor-grab active:cursor-grabbing focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-400 ${
           isZoomed ? 'touch-none' : ''
         }`}
+        onKeyDown={handleKeyDown}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerEnd}
