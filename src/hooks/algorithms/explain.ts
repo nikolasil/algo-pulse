@@ -2,7 +2,7 @@ import type { StepAction } from './general';
 import type { SearchAlgorithmType } from './searchingAlgorithms';
 import type { SortingAlgorithmType } from './sortingAlgorithms';
 
-interface ShownStep {
+export interface ShownStep {
   /** The trace code line; 0 when nothing runs. */
   line: number;
   action?: StepAction;

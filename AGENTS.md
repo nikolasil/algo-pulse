@@ -73,7 +73,7 @@ Algorithms must be implemented as **Async Generators** to support step-by-step v
 - **`action`**: `'compare' | 'move' | 'read'`, the one operation a step performs. It drives bar colors and captions; neither it nor `comparing` carries over to the next step.
 - **`work`**: What a comparison run ranks by. Sorting and searching count the steps with an `action` (`countWork` in `src/hooks/benchmark.ts`); pathfinding counts the cells visited.
 - **Trace Code**: Every algorithm should have a corresponding `export const [name]TraceCode = \`...\`` string that provides a simplified JavaScript implementation for the `CodeViewer` component.
-- **Explanations**: `src/hooks/algorithms/explain.ts` says why a step happens, by trace line. Change it together with the generator and trace code. `caseInputs.ts` holds the best and worst case inputs.
+- **Explanations**: `src/hooks/algorithms/explain.ts` says why a step happens, by trace line. Change it together with the generator and trace code. `quiz.ts` asks about the comparison steps in the same way; `useQuiz` passes `pauseAt` to `runSimulation` to stop there. `caseInputs.ts` holds the best and worst case inputs.
 - **Complexity**: `ComplexityChart` draws the `best`, `average` and `worst` strings. A new notation must be added to `NOTATIONS` in `src/hooks/algorithms/growth.ts`, or no chart is shown. The `/complexity` page measures instead: `measureGrowth` in `src/hooks/measure.ts` counts the steps with an `action` at several sizes.
 
 ### State Management & Hooks

@@ -558,3 +558,105 @@ describe('Example inputs and explanations', () => {
     expect(screen.getByLabelText('Target:')).toHaveValue(15);
   });
 });
+
+describe('Predict the next step', () => {
+  const turnOn = () =>
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: 'Predict the next step' }),
+    );
+
+  it('stops a run at each question, keeps score and logs no time', async () => {
+    render(<SortingPage />);
+    setValues('[30, 10, 20]');
+    fireEvent.change(picker(), { target: { value: 'Bubble' } });
+    setSpeed(1);
+    turnOn();
+    click('Start');
+
+    expect(
+      await screen.findByText('What happens to 30 and 10?', {}, LONG),
+    ).toBeInTheDocument();
+    // The answer is not given away
+    expect(screen.queryByText(/so they swap/)).toBeNull();
+    click('They swap');
+    expect(
+      screen.getByText('Correct! 30 is bigger than 10, so they swap.'),
+    ).toBeInTheDocument();
+    const next = screen.getByRole('button', { name: 'Continue' });
+    expect(next).toHaveFocus();
+    fireEvent.click(next);
+
+    await screen.findByText('What happens to 30 and 20?', {}, LONG);
+    expect(screen.getByRole('button', { name: 'They swap' })).toHaveFocus();
+    click('They stay');
+    expect(screen.getByText(/^Not quite\./)).toBeInTheDocument();
+    expect(screen.getByText('Score: 1 of 2')).toBeInTheDocument();
+    click('Continue');
+
+    await screen.findByText('What happens to 10 and 20?', {}, LONG);
+    click('They stay');
+    click('Continue');
+    await waitFor(
+      () => expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled(),
+      LONG,
+    );
+    expect(screen.getByText('Score: 2 of 3')).toBeInTheDocument();
+    expect(screen.queryByText('SORTED')).toBeNull();
+
+    click('Start');
+    await screen.findByText('What happens to 30 and 10?', {}, LONG);
+    expect(screen.queryByText(/^Score/)).toBeNull();
+  });
+
+  it('shows the given answer again after stepping back', async () => {
+    render(<SortingPage />);
+    setValues('[30, 10, 20]');
+    fireEvent.change(picker(), { target: { value: 'Bubble' } });
+    turnOn();
+    click('Step');
+    await pause(0);
+    click('Next step');
+    await screen.findByText('What happens to 30 and 10?');
+    click('They swap');
+    click('Next step');
+    await screen.findByText(/moved right/);
+    click('Previous step');
+    expect(screen.getByText(/^Correct!/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'They swap' })).toBeNull();
+  });
+
+  it('asks where the target can be in a binary search', async () => {
+    render(<SearchingPage />);
+    fireEvent.change(picker(), { target: { value: 'Binary' } });
+    click('Worst case');
+    setSpeed(1);
+    turnOn();
+    click('Start');
+    await screen.findByText(
+      'The middle value is 15. Where can 30 be?',
+      {},
+      LONG,
+    );
+    click('On the right');
+    expect(screen.getByText(/^Correct!/)).toBeInTheDocument();
+  });
+
+  it('is offered only where there are questions', () => {
+    render(<SortingPage />);
+    fireEvent.change(picker(), { target: { value: 'Merge' } });
+    expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+
+  it('does not stop a visual comparison', async () => {
+    render(<SortingPage />);
+    setValues('[3, 1, 2]');
+    fireEvent.change(picker(), { target: { value: 'Bubble' } });
+    turnOn();
+    click(/compare algorithms/i);
+    click(/^visual/i);
+    await pause(1500);
+    expect(screen.queryByText(/^What happens to/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /resume/i })).toBeNull();
+    click('Stop');
+  });
+});
