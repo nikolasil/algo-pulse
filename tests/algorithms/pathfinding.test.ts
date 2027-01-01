@@ -412,7 +412,7 @@ describe.each([
 
 it('gives the three priority searches the same complexity', () => {
   for (const name of ['Dijkstra', 'A*', 'Greedy'] as const) {
-    expect(PathfindingComplexities[name].average).toBe('O((V + E) log V)');
-    expect(PathfindingComplexities[name].worst).toBe('O((V + E) log V)');
+    expect(PathfindingComplexities[name].average).toBe('O(V²)');
+    expect(PathfindingComplexities[name].worst).toBe('O(V²)');
   }
 });

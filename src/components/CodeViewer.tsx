@@ -221,7 +221,7 @@ export const CodeViewer = ({ data, activeLine, variables }: Props) => {
               >
                 <div className="p-3 space-y-2">
                   <div className="flex items-center justify-between p-2 rounded-lg bg-surface-800/30">
-                    <span className="text-xs text-surface-400">Time</span>
+                    <span className="text-xs text-surface-400">Average</span>
                     <span className="text-xs font-medium text-primary-400">
                       {data.complexity.average}
                     </span>

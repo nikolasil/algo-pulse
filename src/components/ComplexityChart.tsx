@@ -78,11 +78,11 @@ const getCaseLabel = ({ cases }: GrowthCurve) =>
 /** At least one step: the curves ignore constant work. */
 const formatSteps = (growth: Growth, n: number) => {
   const steps = Math.max(1, Math.round(GROWTHS[growth].steps(n)));
-  return `${steps.toLocaleString('en-US')} ${steps === 1 ? 'step' : 'steps'}`;
+  return `≈ ${steps.toLocaleString('en-US')} ${steps === 1 ? 'step' : 'steps'}`;
 };
 
 export const ComplexityChart = ({ complexity }: { complexity: Complexity }) => {
-  const [size, setSize] = useState(16);
+  const [size, setSize] = useState(10);
   const id = useId();
   const data = getGrowthCurves(complexity);
   if (!data) return null;
@@ -115,7 +115,9 @@ export const ComplexityChart = ({ complexity }: { complexity: Complexity }) => {
           .join('. ')}.`}
         className="w-full touch-pan-y"
         onPointerDown={followPointer}
-        onPointerMove={followPointer}
+        onPointerMove={(event) => {
+          if (event.buttons > 0) followPointer(event);
+        }}
       >
         {[0, 50, 100].map((steps) => (
           <g key={steps}>
@@ -164,7 +166,7 @@ export const ComplexityChart = ({ complexity }: { complexity: Complexity }) => {
               <path
                 d={getPath(growth)}
                 fill="none"
-                className="stroke-surface-600"
+                className="stroke-surface-500"
               />
               <text
                 x={x(end.n) + (atTop ? 0 : 5)}
@@ -215,8 +217,8 @@ export const ComplexityChart = ({ complexity }: { complexity: Complexity }) => {
       </svg>
 
       <div className="flex items-center gap-3">
-        <label htmlFor={id} className="w-12 text-xs text-surface-300">
-          n = {size}
+        <label htmlFor={id} className="text-xs text-surface-300">
+          Input size <span className="inline-block w-10">n = {size}</span>
         </label>
         <input
           id={id}
@@ -224,9 +226,14 @@ export const ComplexityChart = ({ complexity }: { complexity: Complexity }) => {
           min={1}
           max={MAX_N}
           value={size}
-          aria-label="Input size n"
+          aria-valuetext={`n = ${size}. ${curves
+            .map(
+              (curve) =>
+                `${getCaseLabel(curve)}: ${formatSteps(curve.growth, size)}`,
+            )
+            .join('. ')}`}
           onChange={(event) => setSize(Number(event.target.value))}
-          className="h-11 min-w-0 flex-1 cursor-pointer accent-primary-500 lg:h-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
+          className="h-11 min-w-0 flex-1 cursor-pointer accent-primary-500 lg:h-6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
         />
       </div>
 
@@ -240,7 +247,9 @@ export const ComplexityChart = ({ complexity }: { complexity: Complexity }) => {
             />
             <div className="min-w-0 flex-1">
               <div className="flex justify-between gap-2">
-                <span className="text-surface-300">{getCaseLabel(curve)}</span>
+                <span className="text-surface-300">
+                  {getCaseLabel(curve)}: {GROWTHS[curve.growth].label}
+                </span>
                 <span className="font-medium tabular-nums text-surface-100">
                   {formatSteps(curve.growth, size)}
                 </span>

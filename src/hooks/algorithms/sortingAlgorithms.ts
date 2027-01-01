@@ -33,7 +33,8 @@ export const sortingComplexities: Record<SortingAlgorithmType, Complexity> = {
     best: 'O(nlogn)',
     average: 'O(nlogn)',
     worst: 'O(n²)',
-    space: 'O(logn)',
+    // One recursive call per element when the pivot is always the largest
+    space: 'O(logn), worst O(n)',
   },
   Merge: {
     best: 'O(nlogn)',
@@ -47,7 +48,8 @@ export const sortingComplexities: Record<SortingAlgorithmType, Complexity> = {
     best: 'O(nlogn)',
     average: 'O(nlogn)',
     worst: 'O(nlogn)',
-    space: 'O(1)',
+    // The displayed heapify is recursive
+    space: 'O(logn)',
   },
   Shell: {
     best: 'O(nlogn)',

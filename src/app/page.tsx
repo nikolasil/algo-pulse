@@ -83,6 +83,19 @@ const STRUCTURE_MODULES: Category[] = [
   },
 ];
 
+const LAB_MODULES: Category[] = [
+  {
+    id: 'complexity',
+    title: 'Complexity Lab',
+    description:
+      'Count the real work of sorting algorithms and see how it grows with the input.',
+    icon: '📈',
+    path: '/complexity',
+    status: 'ACTIVE',
+    algos: ['Random input', 'Sorted input', 'Reversed input'],
+  },
+];
+
 const VERSION = process.env.NEXT_PUBLIC_APP_VERSION;
 
 export default function HomePage() {
@@ -170,6 +183,20 @@ export default function HomePage() {
           </div>
           <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
             {STRUCTURE_MODULES.map((cat) => (
+              <AlgorithmCard key={cat.id} category={cat} />
+            ))}
+          </div>
+        </section>
+
+        <section>
+          <div className="mb-10 flex items-center gap-4">
+            <h2 className="text-sm font-black tracking-[0.4em] uppercase text-cyan-500">
+              Experiments
+            </h2>
+            <div className="h-px flex-1 bg-gradient-to-r from-cyan-500/50 to-transparent" />
+          </div>
+          <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
+            {LAB_MODULES.map((cat) => (
               <AlgorithmCard key={cat.id} category={cat} />
             ))}
           </div>
