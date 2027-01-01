@@ -48,7 +48,7 @@ export const GROWTHS: Record<Growth, GrowthInfo> = {
   nLogN: {
     label: 'n log n',
     steps: (n) => n * Math.log2(n),
-    doubling: 'Double n: a bit over 2× the work',
+    doubling: 'Double n: between 2× and 3× the work',
   },
   nSqrtN: {
     label: 'n¹·⁵',
@@ -79,7 +79,7 @@ const NOTATIONS: Record<string, { growth: Growth; note?: string }> = {
   'O(n)': { growth: 'linear' },
   'O(n+k)': {
     growth: 'linear',
-    note: 'Here k is the range of the values, assumed to stay small next to n.',
+    note: 'Here k is the range of the values. The curve assumes it grows no faster than n.',
   },
   'O(nlogn)': { growth: 'nLogN' },
   'O(n¹·⁵)': { growth: 'nSqrtN' },
@@ -87,6 +87,12 @@ const NOTATIONS: Record<string, { growth: Growth; note?: string }> = {
   'O(V+E)': { growth: 'linear', note: GRAPH_NOTE },
   'O((V+E)logV)': { growth: 'nLogN', note: GRAPH_NOTE },
   'O(ElogE)': { growth: 'nLogN', note: GRAPH_NOTE },
+  'O(V)': { growth: 'linear' },
+  // Only the pathfinders that keep a sorted list
+  'O(V²)': {
+    growth: 'quadratic',
+    note: 'Here n is the number of cells (V). The code shown sorts a plain list again at every step; with a binary heap the cost is O((V + E) log V).',
+  },
   'O(V·E)': { growth: 'quadratic', note: GRAPH_NOTE },
 };
 

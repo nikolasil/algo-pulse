@@ -43,24 +43,24 @@ describe('ComplexityChart', () => {
       <ComplexityChart complexity={sortingComplexities.Quick} />,
     );
     expect(drawn()).toEqual(['nLogN', 'quadratic']);
-    expect(screen.getByText('Best and Average')).toBeInTheDocument();
-    expect(screen.getByText('Worst')).toBeInTheDocument();
+    expect(screen.getByText('Best and Average: n log n')).toBeInTheDocument();
+    expect(screen.getByText('Worst: n²')).toBeInTheDocument();
 
     rerender(<ComplexityChart complexity={sortingComplexities.Merge} />);
     expect(drawn()).toEqual(['nLogN']);
-    expect(screen.getByText('Every case')).toBeInTheDocument();
+    expect(screen.getByText('Every case: n log n')).toBeInTheDocument();
   });
 
   it('updates the step counts with the input size', () => {
     render(<ComplexityChart complexity={sortingComplexities.Bubble} />);
-    const slider = screen.getByRole('slider', { name: 'Input size n' });
+    const slider = screen.getByRole('slider', { name: /^Input size/ });
 
     fireEvent.change(slider, { target: { value: '10' } });
-    expect(screen.getByText('10 steps')).toBeInTheDocument();
-    expect(screen.getByText('100 steps')).toBeInTheDocument();
+    expect(screen.getByText('≈ 10 steps')).toBeInTheDocument();
+    expect(screen.getByText('≈ 100 steps')).toBeInTheDocument();
 
     fireEvent.change(slider, { target: { value: '50' } });
-    expect(screen.getByText('2,500 steps')).toBeInTheDocument();
+    expect(screen.getByText('≈ 2,500 steps')).toBeInTheDocument();
   });
 
   it('says what n stands for when the cost has other variables', () => {

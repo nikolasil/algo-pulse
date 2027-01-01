@@ -9,6 +9,7 @@ const ROUTES = [
   '/structures/trees',
   '/structures/graphs',
   '/structures/linked-list',
+  '/complexity',
 ];
 
 export default function sitemap(): MetadataRoute.Sitemap {

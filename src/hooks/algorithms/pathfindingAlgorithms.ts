@@ -20,36 +20,38 @@ export type PathfindingAlgorithmType =
   | 'BFS'
   | 'DFS';
 
+// For the code shown. It sorts a nearly sorted list once per cell, about V work
+// each time. The best case is a target next to the start.
 export const PathfindingComplexities: Record<
   PathfindingAlgorithmType,
   Complexity
 > = {
   Dijkstra: {
-    best: 'O((V + E) log V)',
-    average: 'O((V + E) log V)',
-    worst: 'O((V + E) log V)',
+    best: 'O(V)',
+    average: 'O(V²)',
+    worst: 'O(V²)',
     space: 'O(V)',
   },
   'A*': {
-    best: 'O((V + E) log V)',
-    average: 'O((V + E) log V)',
-    worst: 'O((V + E) log V)',
+    best: 'O(1)',
+    average: 'O(V²)',
+    worst: 'O(V²)',
     space: 'O(V)',
   },
   Greedy: {
-    best: 'O((V + E) log V)',
-    average: 'O((V + E) log V)',
-    worst: 'O((V + E) log V)',
+    best: 'O(1)',
+    average: 'O(V²)',
+    worst: 'O(V²)',
     space: 'O(V)',
   },
   BFS: {
-    best: 'O(V+E)',
+    best: 'O(1)',
     average: 'O(V+E)',
     worst: 'O(V+E)',
     space: 'O(V)',
   },
   DFS: {
-    best: 'O(V+E)',
+    best: 'O(1)',
     average: 'O(V+E)',
     worst: 'O(V+E)',
     space: 'O(V)',

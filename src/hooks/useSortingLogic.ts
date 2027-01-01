@@ -82,7 +82,7 @@ export type SortingAlgoData = {
   complexity: Complexity;
 };
 
-function createAlgoData(type: string): SortingAlgoData {
+export function createAlgoData(type: string): SortingAlgoData {
   switch (type) {
     case 'Quick':
       return {

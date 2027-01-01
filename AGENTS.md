@@ -72,7 +72,7 @@ Algorithms must be implemented as **Async Generators** to support step-by-step v
 - **`action`**: `'compare' | 'move' | 'read'`, the one operation a step performs. It drives bar colors and captions; neither it nor `comparing` carries over to the next step.
 - **`work`**: What a comparison run ranks by. Sorting and searching count the steps with an `action` (`countWork` in `src/hooks/benchmark.ts`); pathfinding counts the cells visited.
 - **Trace Code**: Every algorithm should have a corresponding `export const [name]TraceCode = \`...\`` string that provides a simplified JavaScript implementation for the `CodeViewer` component.
-- **Complexity**: `ComplexityChart` draws the `best`, `average` and `worst` strings. A new notation must be added to `NOTATIONS` in `src/hooks/algorithms/growth.ts`, or no chart is shown.
+- **Complexity**: `ComplexityChart` draws the `best`, `average` and `worst` strings. A new notation must be added to `NOTATIONS` in `src/hooks/algorithms/growth.ts`, or no chart is shown. The `/complexity` page measures instead: `measureGrowth` in `src/hooks/measure.ts` counts the steps with an `action` at several sizes.
 
 ### State Management & Hooks
 - **useAlgorithm Hook**: Central logic for running, pausing, and stepping through generators. Use its returned values (`array`, `grid`, `comparing`, `action`, `activeLine`, `variables`) in visualizer components.
