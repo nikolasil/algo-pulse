@@ -69,7 +69,7 @@ export type SearchingAlgoData = {
   complexity: Complexity;
 };
 
-function createAlgoData(type: SearchAlgorithmType): SearchingAlgoData {
+export function createAlgoData(type: SearchAlgorithmType): SearchingAlgoData {
   switch (type) {
     case 'Binary':
       return {

@@ -520,3 +520,41 @@ describe('Pathfinding page grid and costs', () => {
     expect(screen.getAllByText(/· Cost: \d+/).length).toBeGreaterThan(7);
   }, 20000);
 });
+
+describe('Example inputs and explanations', () => {
+  it('loads a worst case for the chosen sort and explains its steps', async () => {
+    render(<SortingPage />);
+    fireEvent.change(picker(), { target: { value: 'Bubble' } });
+    click('Worst case');
+    const shown = heights().map(parseFloat);
+    expect(shown).toEqual([...shown].sort((a, b) => b - a));
+
+    click('Step');
+    expect(await screen.findByText(/^First pass:/)).toHaveAttribute(
+      'aria-live',
+      'polite',
+    );
+    expect(screen.getByRole('button', { name: 'Worst case' })).toBeDisabled();
+    await pause(0);
+    click('Next step');
+    expect(
+      await screen.findByText('30 is bigger than 29, so they swap.'),
+    ).toBeInTheDocument();
+  });
+
+  it('says why a sort has no best or worst case', () => {
+    render(<SortingPage />);
+    fireEvent.change(picker(), { target: { value: 'Merge' } });
+    expect(screen.queryByRole('button', { name: /case$/ })).toBeNull();
+    expect(screen.getByText(/similar amount of work/)).toBeInTheDocument();
+  });
+
+  it('sets the target of a search case', () => {
+    render(<SearchingPage />);
+    fireEvent.change(picker(), { target: { value: 'Binary' } });
+    click('Worst case');
+    expect(screen.getByLabelText('Target:')).toHaveValue(30);
+    click('Best case');
+    expect(screen.getByLabelText('Target:')).toHaveValue(15);
+  });
+});

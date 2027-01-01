@@ -6,6 +6,11 @@ Versions follow [Semantic Versioning](https://semver.org), read for a website:
 - **Minor**: a new feature, page or algorithm
 - **Patch**: a fix or small improvement
 
+## 1.2.0
+
+- Every step of Bubble, Insertion and Quick sort, and of Linear and Binary search, is explained in plain words
+- Buttons that load a best or worst case for the chosen sorting or searching algorithm, and say why it is one
+
 ## 1.1.1
 
 - On small screens, keyboard focus stays in place when a run or comparison starts or ends
