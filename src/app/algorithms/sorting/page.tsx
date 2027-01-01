@@ -3,9 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { sortingAlgorithms } from '@/hooks/algorithms/sortingAlgorithms';
 import type { SortingAlgorithmType } from '@/hooks/algorithms/sortingAlgorithms';
+import { getSortingCases } from '@/hooks/algorithms/caseInputs';
+import { explainStep, hasExplanations } from '@/hooks/algorithms/explain';
 import { ACTION_VERBS } from '@/app/algorithms/actionVerbs';
 import { BenchmarkModal } from '@/components/BenchmarkModal';
 import type { RawBenchmarkData } from '@/components/BenchmarkModal';
+import { CaseButtons } from '@/components/CaseButtons';
 import { CodeViewer } from '@/components/CodeViewer';
 import { ControlPanel } from '@/components/ControlPanel';
 import { ElapsedTime } from '@/components/ElapsedTime';
@@ -14,6 +17,7 @@ import { MuteButton } from '@/components/MuteButton';
 import { NavHeader } from '@/components/NavHeader';
 import { SelectionAlgorithm } from '@/components/SelectionAlgorithm';
 import { StatCard, StatDashboard } from '@/components/StatCard';
+import { StepExplanation } from '@/components/StepExplanation';
 import { TelemetryLog } from '@/components/TelemetryLog';
 import { BarVisualizerContainer } from '@/components/vizualizer/BarVizualizer';
 import { WorkspacePanels } from '@/components/WorkspacePanels';
@@ -323,6 +327,15 @@ export default function SortingPage() {
           <>
             {/* Large screens have it in the sidebar */}
             <div className="mb-4 space-y-4 lg:hidden">{algorithmPicker}</div>
+            <CaseButtons
+              cases={getSortingCases(algorithm, arraySize)}
+              disabled={hasGenerator || isBenchmarking}
+              onSelect={({ array: values }) =>
+                replaceData(() => {
+                  stopSimulation();
+                  setArray(values);
+                })}
+            />
             <div className="flex px-1 pb-1">
               <MuteButton muted={muted} onToggle={toggleMute} />
             </div>
@@ -392,6 +405,17 @@ export default function SortingPage() {
           caption={caption || '\u00a0'}
           className="min-h-[200px] lg:min-h-[300px]"
         />
+        {hasExplanations(algorithm) && (
+          <StepExplanation
+            text={explainStep(algorithm, {
+              line: activeLine,
+              action,
+              variables,
+              array,
+            })}
+            announce={hasGenerator && isPaused}
+          />
+        )}
       </WorkspacePanels>
 
       {/* Desktop Stats Bar */}
